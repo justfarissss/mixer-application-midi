@@ -364,37 +364,47 @@ The Core log (`%APPDATA%\midi-mixer-app\logs\main.log`) was flooded with
 
 ```
 cargo test
-running 29 tests
+running 39 tests
 test autostart::tests::run_command_starts_minimised ... ok
 test config::tests::assignment_roundtrip ... ok
 test config::tests::curve_defaults ... ok
+test config::tests::extra_inputs_roundtrip ... ok
 test config::tests::path_keys ... ok
+test config::tests::no_bundled_presets ... ok
 test config::tests::preserves_unknown_fields ... ok
 test engine::tests::control_matching ... ok
-test config::tests::no_bundled_presets ... ok
-test engine::tests::dedupe_merges_same_exe ... ok
 test engine::tests::rebind_does_not_cross_discord_and_canary ... ok
-test engine::tests::rebind_matches_normalised_discord_path ... ok
-test engine::tests::rebind_skips_when_path_already_live ... ok
+test i18n::tests::format_placeholders ... ok
 test engine::tests::volume_curve ... ok
-test midi_msg::tests::config_names_roundtrip ... ok
-test midi_msg::tests::parse_cc ... ok
-test config::tests::custom_profile_roundtrip ... ok
+test engine::tests::rebind_matches_normalised_discord_path ... ok
+test i18n::tests::english_is_default_and_identity ... ok
 test midi_msg::tests::parse_note_on_off ... ok
-test midi_msg::tests::parse_pitch ... ok
-test config::tests::extra_inputs_roundtrip ... ok
+test i18n::tests::indonesian_lookup ... ok
+test engine::tests::dedupe_merges_same_exe ... ok
+test i18n::tests::language_codes ... ok
+test midi_msg::tests::config_names_roundtrip ... ok
+test midi_msg::tests::encode_cc ... ok
 test midi_msg::tests::parse_program_and_aftertouch ... ok
+test engine::tests::rebind_skips_when_path_already_live ... ok
+test midi_msg::tests::parse_cc ... ok
 test midi_msg::tests::sysex_is_ignored ... ok
 test ui::control::tests::midi_summary_formats ... ok
-test midi_msg::tests::encode_cc ... ok
+test midi_msg::tests::parse_pitch ... ok
 test ui::control::tests::usage_summary_merges_group_roles_and_action ... ok
 test ui::profiles::tests::assignment_rows_merge_devices_by_id ... ok
 test ui::profiles::tests::controller_name_from_port ... ok
-test ui::profiles::tests::assignment_rows_merge_duplicate_exe_paths ... ok
 test ulid::tests::encode_known_value ... ok
 test ulid::tests::ulid_format ... ok
+test ui::profiles::tests::assignment_rows_merge_duplicate_exe_paths ... ok
+test updater::tests::draft_and_prerelease_are_ignored ... ok
+test updater::tests::release_json_parsing ... ok
+test updater::tests::sha256_known_value ... ok
+test updater::tests::tag_parsing ... ok
+test updater::tests::url_splitting ... ok
+test updater::tests::version_comparison ... ok
+test config::tests::custom_profile_roundtrip ... ok
 test audio::tests::can_enumerate_audio ... ok
-test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+test result: ok. 39 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
 ```
 
 ### 6.2 Live WASAPI self-test (`midi-mixer-rs.exe --selftest`, release build)
@@ -440,15 +450,15 @@ Other window-behaviour checks (with `user32` enumeration):
 ### 6.4 Performance measurements (release build)
 
 ```
-release exe: 7,605,248 bytes (7.25 MB)
-hidden (--minimised), no MIDI input: working_set=74.2MB private=74.9MB cpu_avg=2.81%
-hidden (--minimised), active profile: working_set=74.3MB private=73.9MB cpu_avg=3.28%
-UI visible, Profiles page (30 fps):   working_set=85.7MB private=88.5MB cpu_avg=15.31%
-UI visible, Control page (30 fps):    working_set=89.1MB private=91.6MB cpu_avg=15.62%
-UI visible, Live mixer (60 fps):      working_set=80.8MB private=81.1MB cpu_avg=21.25%
+release exe: 7,788,544 bytes (7.43 MB)
+hidden (--minimised), no MIDI input: working_set=78.5MB private=74.3MB cpu_avg=1.41%
+hidden (--minimised), active profile: working_set=79MB private=75.8MB cpu_avg=3.28%
+UI visible, Profiles page (30 fps):   working_set=90MB private=87.8MB cpu_avg=13.12%
+UI visible, Control page (30 fps):    working_set=88.6MB private=87.4MB cpu_avg=7.66%
+UI visible, Live mixer (60 fps):      working_set=86MB private=82.8MB cpu_avg=19.22%
 ```
 
-Measured on v1.2.0 (Mixer Application MIDI) while the original Electron app was still running in the
+Measured on v1.3.0 (Mixer Application MIDI) while the original Electron app was still running in the
 background. Peak meters and the OSD run at 60 fps while visible (the user asked for smoother
 visuals even at the cost of some GPU/CPU); Profiles and Control run at 30 fps, Settings and About
 at 10 fps.
@@ -702,3 +712,117 @@ Tests: `ui::control::tests::midi_summary_formats`,
 - Release exe: 7,605,248 bytes (7.25 MB).
 - The profile editor still writes the same JSON schema; `extraInputs` and all other unknown keys
   are preserved (`config::tests::extra_inputs_roundtrip`).
+
+## 9. Third round of user requests (v1.3.0)
+
+### 9.1 Dark mode + light mode (original MIDI Mixer look)
+
+- `src/ui/theme.rs` now holds two `Palette` tables (`DARK` = default, `LIGHT`) and a runtime
+  `ThemeMode` (`set_mode`, `mode`, `pal()`). Every UI colour is read through accessors such as
+  `c_text()`, `c_surface()`, `c_accent()`, `c_sidebar()`, so all pages follow the active theme.
+- **Light theme** follows the original MIDI Mixer renderer: martinique purple sidebar
+  (`#3B2A50`, light text), near-white content area (`#F4F2F8`), white panels (`#FFFFFF`),
+  dark text (`#1F1A2B`), amber accent (`#B45309`) and the MIDI Mixer yellow bar on the active
+  navigation item. OSD also becomes a white card in light mode (like `osd.html` in the original).
+- Stored as `settings.theme` = `"dark"` | `"light"` in `user-settings.json` (unknown to the
+  original app, ignored by it). Switchable in **Settings → Appearance**.
+- `src/ui/theme.rs` also replaced the old flat constant names with functions, so there are no
+  theme-specific colours baked into pages anymore.
+
+### 9.2 English by default + language picker
+
+- New `src/i18n.rs`: English strings are the keys and the default language; a
+  `translate_id()` match table holds Bahasa Indonesia translations (~280 entries).
+  `tr("…")` and `tr_fmt("… {}", &[args])` are used for every user-visible string in
+  `app.rs`, `ui/profiles.rs`, `ui/control.rs`, `ui/live.rs`, `ui/settings.rs`,
+  `ui/about.rs`, `ui/osd.rs`.
+- `settings.language` = `"en"` (default) | `"id"`, selectable in **Settings → Appearance**
+  as *English* / *Bahasa Indonesia* (native names, never translated).
+- The tray menu, window title, toasts, group role labels, button action types and MIDI
+  command names are translated too; dynamic strings such as button types go through
+  `ui::control::tr_static()`.
+- Tests: `i18n::tests::english_is_default_and_identity`,
+  `i18n::tests::indonesian_lookup`, `i18n::tests::format_placeholders`,
+  `i18n::tests::language_codes`.
+
+### 9.3 Online auto-update via GitHub Releases (always on)
+
+- New `src/updater.rs` using **WinHTTP** (`Win32_Networking_WinHttp`, no extra TLS crate)
+  and `sha2` for SHA-256 verification. Constants:
+  `REPO = "justfarissss/mixer-application-midi"`,
+  `API_LATEST = "https://api.github.com/repos/justfarissss/mixer-application-midi/releases/latest"`,
+  `RELEASES_PAGE = "https://github.com/justfarissss/mixer-application-midi/releases"`,
+  `ASSET_NAME = "MAM.exe"`.
+- `check_latest()` downloads the latest-release JSON, `parse_release()` reads
+  `tag_name`, `name`, `body`, `html_url` and the assets (`name`, `browser_download_url`,
+  `size`, `digest` = `sha256:…`), ignoring draft/pre-release releases, preferring the asset
+  named `MAM.exe` (case-insensitive) and falling back to the first `.exe` asset.
+- `version_newer(latest, current)` compares the numeric major.minor.patch version
+  (leading `v` stripped, pre-release suffix ignored).
+- **Silent startup update**: in `main()` (before the UI and the engine start),
+  `updater::silent_update_at_startup()` checks GitHub; when a newer release exists it
+  downloads the asset to `%LOCALAPPDATA%\MixerApplicationMIDI\update\MAM-update.exe`
+  (`http_download` via WinHTTP), verifies the SHA-256 digest when the API provides one,
+  renames the running exe to `.old`, copies the new exe in place, starts it with the same
+  arguments and exits. No prompt, no click.
+- **While running**: a background updater thread (`spawn_updater`) is checked every 30 minutes
+  (first after 5 seconds); when a newer version is found the UI shows a banner
+  “Update available: vX (you have vY)” with **Update now** / **Later**, and a progress bar while
+  downloading. Pressing *Update now* downloads, verifies, swaps the exe and restarts.
+- The Settings → Updates section always shows *Auto-update from GitHub Releases: ON (cannot be
+  disabled)*; there is no UI switch to disable it.
+- CLI diagnostic: `mam.exe --check-update` prints the latest release metadata.
+- Tests: `updater::tests::version_comparison`, `tag_parsing`, `release_json_parsing`,
+  `draft_and_prerelease_are_ignored`, `url_splitting`, `sha256_known_value`.
+
+**End-to-end verification** (v1.2.9 test build against the real v1.3.0 GitHub release):
+
+```
+[info] Mixer Application MIDI (MAM) v1.2.9 starting (pid 10900)
+[info] Checking GitHub Releases for updates (current v1.2.9)
+[info] Silent update: v1.2.9 -> v1.3.0 (https://github.com/justfarissss/mixer-application-midi/releases/tag/v1.3.0)
+[info] Update v1.3.0 downloaded to …\MixerApplicationMIDI\update\MAM-update.exe
+[info] Update installed, restarting …\updtest\mam.exe
+[info] Started updated version (pid 21900); exiting old version
+[info] Mixer Application MIDI (MAM) v1.3.0 starting (pid 21900)
+[info] Checking GitHub Releases for updates (current v1.3.0)
+[info] Already up to date (latest release v1.3.0)
+[info] Start minimised: true
+```
+
+The replaced file's SHA-256 matched the release asset digest
+`7d7cda80e43ba8f7fdfd1fc35da019e336dc3b6f7b2dbc99b0b78bd651f6a807`.
+
+`mam.exe --check-update` on v1.3.0:
+
+```
+latest release: v1.3.0
+name: Mixer Application MIDI (MAM) v1.3.0
+url: https://github.com/justfarissss/mixer-application-midi/releases/tag/v1.3.0
+asset: Some("mam.exe") (7788544 bytes)
+download: Some("https://github.com/justfarissss/mixer-application-midi/releases/download/v1.3.0/mam.exe")
+sha256: Some("7d7cda80e43ba8f7fdfd1fc35da019e336dc3b6f7b2dbc99b0b78bd651f6a807")
+update available: false
+```
+
+### 9.4 Public GitHub repository, release and security docs
+
+- Repository renamed to `justfarissss/mixer-application-midi` and made **public**.
+- Release `v1.3.0` published with the asset `mam.exe` (7,788,544 bytes) and the release
+  notes in `RELEASE_NOTES.md`.
+- `LICENSE` (MIT, Copyright (c) 2026 F4R1S) and `SECURITY.md` (vulnerability reporting, data
+  handling, network use, auto-update policy).
+- `README.md` rewritten in English: what MAM is, reverse-engineering summary, full feature
+  list, installation, step-by-step usage, plus/minus table, comparison with other tools, CLI,
+  config format, project structure, credits and the release procedure for the auto-updater.
+- Credits everywhere (README, About page, release notes, repo description):
+  *Created by F4R1S (github.com/justfarissss)*, *AI contribution: OpenCode (AI coding agent)*,
+  *reverse engineered from MIDI Mixer 2.7.3 by Jack Williams (midi-mixer.com)*.
+
+### 9.5 Verification for v1.3.0
+
+- `cargo test`: 39 passed, 0 failed.
+- `mam.exe --selftest` (release): ALL PASS.
+- Screenshots reviewed: Profiles / Control / Live mixer / Settings / About in dark + light theme,
+  English + Bahasa Indonesia.
+- Release exe: 7,788,544 bytes (7.43 MB).
