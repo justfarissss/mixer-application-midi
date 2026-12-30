@@ -67,9 +67,8 @@ pub fn show(
         .id_salt("settings-page")
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            ui.columns(2, |cols| {
+            two_columns(ui, |left, right| {
                 // ================= LEFT COLUMN =================
-                let left = &mut cols[0];
                 panel(left, |ui| {
                     section_title(ui, tr("Appearance"));
                     ui.horizontal(|ui| {
@@ -225,7 +224,6 @@ pub fn show(
                 });
 
                 // ================= RIGHT COLUMN =================
-                let right = &mut cols[1];
                 panel(right, |ui| {
                     section_title(ui, tr("Startup"));
                     if toggle(ui, settings.start_on_boot, tr("Start automatically with Windows")) {

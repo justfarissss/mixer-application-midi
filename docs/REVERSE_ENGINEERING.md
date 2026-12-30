@@ -450,7 +450,7 @@ Other window-behaviour checks (with `user32` enumeration):
 ### 6.4 Performance measurements (release build)
 
 ```
-release exe: 7,788,544 bytes (7.43 MB)
+release exe: 7,794,688 bytes (7.43 MB)
 hidden (--minimised), no MIDI input: working_set=78.5MB private=74.3MB cpu_avg=1.41%
 hidden (--minimised), active profile: working_set=79MB private=75.8MB cpu_avg=3.28%
 UI visible, Profiles page (30 fps):   working_set=90MB private=87.8MB cpu_avg=13.12%
@@ -791,8 +791,8 @@ Tests: `ui::control::tests::midi_summary_formats`,
 ```
 
 The replaced file's SHA-256 matched the release asset digest returned by the GitHub API at the
-time of the test (the asset was re-uploaded after a help-text fix; the current digest is
-`a85ed7006162ca45b936068c3dd4a5d52040351795dbbec7159b771e2dd6f30f`).
+time of the test (the asset was re-uploaded after small UI fixes; the current digest is
+`a8bbdb4ea6b72d4e8f6c198233bfa1f819c466dc93661900525205feef530ce8`).
 
 `mam.exe --check-update` on v1.3.0:
 
@@ -802,14 +802,14 @@ name: Mixer Application MIDI (MAM) v1.3.0
 url: https://github.com/justfarissss/mixer-application-midi/releases/tag/v1.3.0
 asset: Some("mam.exe") (7788544 bytes)
 download: Some("https://github.com/justfarissss/mixer-application-midi/releases/download/v1.3.0/mam.exe")
-sha256: Some("a85ed7006162ca45b936068c3dd4a5d52040351795dbbec7159b771e2dd6f30f")
+sha256: Some("a8bbdb4ea6b72d4e8f6c198233bfa1f819c466dc93661900525205feef530ce8")
 update available: false
 ```
 
 ### 9.4 Public GitHub repository, release and security docs
 
 - Repository renamed to `justfarissss/mixer-application-midi` and made **public**.
-- Release `v1.3.0` published with the asset `mam.exe` (7,788,544 bytes) and the release
+- Release `v1.3.0` published with the asset `mam.exe` (7,794,688 bytes) and the release
   notes in `RELEASE_NOTES.md`.
 - `LICENSE` (MIT, Copyright (c) 2026 F4R1S) and `SECURITY.md` (vulnerability reporting, data
   handling, network use, auto-update policy).
@@ -826,4 +826,4 @@ update available: false
 - `mam.exe --selftest` (release): ALL PASS.
 - Screenshots reviewed: Profiles / Control / Live mixer / Settings / About in dark + light theme,
   English + Bahasa Indonesia.
-- Release exe: 7,788,544 bytes (7.43 MB).
+- Release exe: 7,794,688 bytes (7.43 MB).

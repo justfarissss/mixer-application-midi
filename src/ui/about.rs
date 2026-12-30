@@ -68,8 +68,8 @@ pub fn show(ui: &mut Ui, _st: &mut UiState, snap: &Snapshot, eng: &EngineHandle)
             });
             ui.add_space(6.0);
 
-            ui.columns(2, |cols| {
-                panel(&mut cols[0], |ui| {
+            two_columns(ui, |left, right| {
+                panel(left, |ui| {
                     section_title(ui, tr("Plus (advantages)"));
                     for key in PLUS_KEYS {
                         ui.horizontal_top(|ui| {
@@ -78,7 +78,7 @@ pub fn show(ui: &mut Ui, _st: &mut UiState, snap: &Snapshot, eng: &EngineHandle)
                         });
                     }
                 });
-                panel(&mut cols[1], |ui| {
+                panel(right, |ui| {
                     section_title(ui, tr("Minus (limitations)"));
                     for key in MINUS_KEYS {
                         ui.horizontal_top(|ui| {

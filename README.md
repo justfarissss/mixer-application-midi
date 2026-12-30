@@ -252,7 +252,7 @@ shortcut and the Run entry; the config folder is kept).
 
 ### Plus (advantages)
 
-- **Tiny**: one ~7.2 MB `.exe` instead of ~320 MB installed (Electron + `app.asar`
+- **Tiny**: one ~7.4 MB `.exe` instead of ~320 MB installed (Electron + `app.asar`
   + .NET Core bundle + helper exe).
 - **Light**: ~74 MB RAM in the tray, ~85–89 MB with the UI open (the Electron build
   measured ~536 MB across 7 processes).

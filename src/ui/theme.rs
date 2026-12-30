@@ -250,6 +250,36 @@ pub fn section_title(ui: &mut Ui, title: &str) {
     ui.label(RichText::new(title).size(14.0).strong().color(c_text()));
 }
 
+/// Two equal-width columns with a normal (non-justified) vertical layout.
+/// (`Ui::columns` uses `Layout::top_down_justified`, which stretches wrapped
+/// text; this helper keeps text left-aligned.)
+pub fn two_columns(ui: &mut Ui, add: impl FnOnce(&mut Ui, &mut Ui)) {
+    let spacing = ui.spacing().item_spacing.x.max(8.0);
+    let w = ((ui.available_width() - spacing) / 2.0).max(120.0);
+    let h = ui.available_height();
+    let start = ui.cursor().min;
+    let left_rect = egui::Rect::from_min_size(start, egui::vec2(w, h));
+    let right_rect = egui::Rect::from_min_size(start + egui::vec2(w + spacing, 0.0), egui::vec2(w, h));
+    let mut left = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(left_rect)
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    let mut right = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(right_rect)
+            .layout(egui::Layout::top_down(egui::Align::Min)),
+    );
+    left.set_width(w);
+    right.set_width(w);
+    add(&mut left, &mut right);
+    let used_h = left.min_rect().height().max(right.min_rect().height());
+    ui.allocate_rect(
+        egui::Rect::from_min_size(start, egui::vec2(w * 2.0 + spacing, used_h)),
+        egui::Sense::hover(),
+    );
+}
+
 /// A flat panel: one light surface with a thin border (no nested cards).
 pub fn panel<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
     let w = ui.available_width();
