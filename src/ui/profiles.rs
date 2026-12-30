@@ -7,8 +7,10 @@ use super::theme::*;
 use super::{ProfileTab, UiState};
 use crate::config::{path_key, GroupAssignment, GroupConfig, Profile};
 use crate::engine::{EngineCmd, EngineHandle, Snapshot};
+use crate::i18n::{tr, tr_fmt};
 use crate::ulid::new_ulid;
 
+/// (config field, English label)
 pub(crate) const ROLES: &[(&str, &str)] = &[
     ("faders", "Volume"),
     ("indicators", "Volume LEDs"),
@@ -22,7 +24,7 @@ pub(crate) const ROLES: &[(&str, &str)] = &[
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum RoleKind {
+pub(crate) enum RoleKind {
     Fader,
     Indicator,
     Button,
@@ -125,14 +127,14 @@ pub fn profile_selector(ui: &mut Ui, st: &mut UiState, snap: &Snapshot, width: f
                 format!("{}  ·  {}", p.name, inputs.join(" + "))
             }
         })
-        .unwrap_or_else(|| "Select a profile…".to_string());
+        .unwrap_or_else(|| tr("Select a profile…").to_string());
     let mut selected: Option<String> = None;
     egui::ComboBox::from_id_salt("profile-select")
         .width(width)
         .selected_text(RichText::new(cur_label).strong().size(13.5))
         .show_ui(ui, |ui| {
             if snap.config.custom_profiles.is_empty() {
-                ui.label(RichText::new("No profiles yet").color(MUTED));
+                ui.label(RichText::new(tr("No profiles yet")).color(c_muted()));
             }
             for (id, p) in snap.config.sorted_profiles() {
                 let inputs = p.all_inputs();
@@ -165,17 +167,17 @@ pub fn profile_selector(ui: &mut Ui, st: &mut UiState, snap: &Snapshot, width: f
 pub fn show(ui: &mut Ui, st: &mut UiState, snap: &Snapshot, eng: &EngineHandle) {
     // ---- top bar: profile dropdown + new profile ----
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Profile").size(11.5).color(MUTED));
+        ui.label(RichText::new(tr("Profile")).size(11.5).color(c_muted()));
         profile_selector(ui, st, snap, 330.0);
-        if ghost_button(ui, "+ New profile").clicked() {
+        if ghost_button(ui, tr("+ New profile")).clicked() {
             let _ = eng.tx_cmd.send(EngineCmd::CreateProfile);
         }
         if let Some(id) = st.selected_profile.as_deref() {
             if snap.config.is_active(id) {
                 if snap.active.contains_key(id) {
-                    status(ui, "LOADED", OK);
+                    status(ui, tr("LOADED"), c_ok());
                 } else {
-                    status(ui, "WAITING FOR MIDI", ACCENT);
+                    status(ui, tr("WAITING FOR MIDI"), c_accent());
                 }
             }
         }
@@ -186,11 +188,11 @@ pub fn show(ui: &mut Ui, st: &mut UiState, snap: &Snapshot, eng: &EngineHandle) 
         ui.add_space(50.0);
         ui.vertical_centered(|ui| {
             if snap.config.custom_profiles.is_empty() {
-                ui.label(RichText::new("No profiles yet").size(16.0).strong().color(TEXT));
-                muted(ui, "Press “+ New profile” to create your first controller preset.");
+                ui.label(RichText::new(tr("No profiles yet")).size(16.0).strong().color(c_text()));
+                muted(ui, tr("Press “+ New profile” to create your first controller preset."));
             } else {
-                ui.label(RichText::new("Select a profile").size(16.0).strong().color(TEXT));
-                muted(ui, "Pick a profile from the dropdown above, or create a new one.");
+                ui.label(RichText::new(tr("Select a profile")).size(16.0).strong().color(c_text()));
+                muted(ui, tr("Pick a profile from the dropdown above, or create a new one."));
             }
         });
         return;
@@ -218,29 +220,29 @@ pub fn show(ui: &mut Ui, st: &mut UiState, snap: &Snapshot, eng: &EngineHandle) 
                 save_profile(eng, &profile_id, &ep.profile);
             }
             if is_loaded {
-                status(ui, "LOADED", OK);
+                status(ui, tr("LOADED"), c_ok());
             } else if is_active {
-                status(ui, "WAITING FOR MIDI", ACCENT);
+                status(ui, tr("WAITING FOR MIDI"), c_accent());
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if is_active {
-                    if ghost_button(ui, "Unload").clicked() {
+                    if ghost_button(ui, tr("Unload")).clicked() {
                         load_toggle = true;
                     }
                 } else {
                     let label = if ep.profile.input.trim().is_empty() {
-                        "Load (choose input)"
+                        tr("Load (choose input)")
                     } else {
-                        "Load profile"
+                        tr("Load profile")
                     };
                     if ok_button(ui, label).clicked() {
                         load_toggle = true;
                     }
                 }
-                if ghost_button(ui, "Duplicate").clicked() {
+                if ghost_button(ui, tr("Duplicate")).clicked() {
                     duplicate = true;
                 }
-                if quiet_danger_button(ui, "Delete").clicked() {
+                if quiet_danger_button(ui, tr("Delete")).clicked() {
                     delete = true;
                 }
             });
@@ -250,17 +252,17 @@ pub fn show(ui: &mut Ui, st: &mut UiState, snap: &Snapshot, eng: &EngineHandle) 
         let mut changed = false;
         ui.horizontal_wrapped(|ui| {
             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-            ui.label(RichText::new("Input").size(11.5).color(MUTED));
+            ui.label(RichText::new(tr("Input")).size(11.5).color(c_muted()));
             let cur_in = ep.profile.input.clone();
             egui::ComboBox::from_id_salt(("profile-input", &profile_id))
                 .width(195.0)
                 .selected_text(if cur_in.is_empty() {
-                    "None".to_string()
+                    tr("None").to_string()
                 } else {
                     cur_in.clone()
                 })
                 .show_ui(ui, |ui| {
-                    if ui.selectable_label(cur_in.is_empty(), "None").clicked() {
+                    if ui.selectable_label(cur_in.is_empty(), tr("None")).clicked() {
                         ep.profile.input = String::new();
                         changed = true;
                     }
@@ -276,21 +278,21 @@ pub fn show(ui: &mut Ui, st: &mut UiState, snap: &Snapshot, eng: &EngineHandle) 
                     }
                     if !cur_in.is_empty() && !snap.midi_ports.inputs.contains(&cur_in) {
                         ui.separator();
-                        ui.label(RichText::new(format!("{cur_in} (not connected)")).color(MUTED));
+                        ui.label(RichText::new(format!("{cur_in} (not connected)")).color(c_muted()));
                     }
                 });
             ui.add_space(4.0);
-            ui.label(RichText::new("Output").size(11.5).color(MUTED));
+            ui.label(RichText::new(tr("Output")).size(11.5).color(c_muted()));
             let cur_out = ep.profile.output.clone();
             egui::ComboBox::from_id_salt(("profile-output", &profile_id))
                 .width(195.0)
                 .selected_text(if cur_out.is_empty() {
-                    "None".to_string()
+                    tr("None").to_string()
                 } else {
                     cur_out.clone()
                 })
                 .show_ui(ui, |ui| {
-                    if ui.selectable_label(cur_out.is_empty(), "None").clicked() {
+                    if ui.selectable_label(cur_out.is_empty(), tr("None")).clicked() {
                         ep.profile.output = String::new();
                         changed = true;
                     }
@@ -302,13 +304,13 @@ pub fn show(ui: &mut Ui, st: &mut UiState, snap: &Snapshot, eng: &EngineHandle) 
                     }
                     if !cur_out.is_empty() && !snap.midi_ports.outputs.contains(&cur_out) {
                         ui.separator();
-                        ui.label(RichText::new(format!("{cur_out} (not connected)")).color(MUTED));
+                        ui.label(RichText::new(format!("{cur_out} (not connected)")).color(c_muted()));
                     }
                 });
             // Extra MIDI inputs (multi-controller support)
             let extras = ep.profile.extra_inputs();
             for ex in &extras {
-                if chip(ui, &format!("+ {} ×", ex), BUTTON).clicked() {
+                if chip(ui, &format!("+ {} ×", ex), c_button()).clicked() {
                     let mut new_extras = extras.clone();
                     new_extras.retain(|x| x != ex);
                     ep.profile.set_extra_inputs(new_extras);
@@ -317,7 +319,7 @@ pub fn show(ui: &mut Ui, st: &mut UiState, snap: &Snapshot, eng: &EngineHandle) 
             }
             egui::ComboBox::from_id_salt(("profile-extra-input", &profile_id))
                 .width(130.0)
-                .selected_text("+ Extra input")
+                .selected_text(tr("+ Extra input"))
                 .show_ui(ui, |ui| {
                     let mut any = false;
                     for p in &snap.midi_ports.inputs {
@@ -333,7 +335,7 @@ pub fn show(ui: &mut Ui, st: &mut UiState, snap: &Snapshot, eng: &EngineHandle) 
                         }
                     }
                     if !any {
-                        ui.label(RichText::new("No other MIDI inputs connected").color(MUTED));
+                        ui.label(RichText::new(tr("No other MIDI inputs connected")).color(c_muted()));
                     }
                 });
         });
@@ -342,12 +344,12 @@ pub fn show(ui: &mut Ui, st: &mut UiState, snap: &Snapshot, eng: &EngineHandle) 
         }
         if is_active && !is_loaded && !ep.profile.input.is_empty() {
             ui.label(
-                RichText::new(format!(
+                RichText::new(tr_fmt(
                     "Waiting for MIDI input “{}” – the profile connects automatically when the device is available.",
-                    ep.profile.input
+                    &[&ep.profile.input],
                 ))
                 .size(11.5)
-                .color(ACCENT),
+                .color(c_accent()),
             );
         }
     });
@@ -369,13 +371,13 @@ pub fn show(ui: &mut Ui, st: &mut UiState, snap: &Snapshot, eng: &EngineHandle) 
         let mut do_delete = false;
         let mut cancel = false;
         panel(ui, |ui| {
-            ui.label(RichText::new("Delete this profile?").strong().color(DANGER));
-            muted(ui, "The profile and its assignments are removed from disk. This cannot be undone.");
+            ui.label(RichText::new(tr("Delete this profile?")).strong().color(c_danger()));
+            muted(ui, tr("The profile and its assignments are removed from disk. This cannot be undone."));
             ui.horizontal(|ui| {
-                if danger_button(ui, "Delete").clicked() {
+                if danger_button(ui, tr("Delete")).clicked() {
                     do_delete = true;
                 }
-                if ghost_button(ui, "Cancel").clicked() {
+                if ghost_button(ui, tr("Cancel")).clicked() {
                     cancel = true;
                 }
             });
@@ -391,17 +393,20 @@ pub fn show(ui: &mut Ui, st: &mut UiState, snap: &Snapshot, eng: &EngineHandle) 
 
     ui.add_space(6.0);
     ui.horizontal(|ui| {
-        if tab(ui, "Assignments", st.profile_tab == ProfileTab::Assignments, ACCENT).clicked() {
+        if tab(ui, tr("Assignments"), st.profile_tab == ProfileTab::Assignments, c_accent()).clicked() {
             st.profile_tab = ProfileTab::Assignments;
         }
-        if tab(ui, "Groups", st.profile_tab == ProfileTab::Groups, ACCENT).clicked() {
+        if tab(ui, tr("Groups"), st.profile_tab == ProfileTab::Groups, c_accent()).clicked() {
             st.profile_tab = ProfileTab::Groups;
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let ep = st.edit_profile.as_ref().unwrap();
             muted(
                 ui,
-                &format!("{} groups · {} controls", ep.profile.groups.len(), ep.profile.controls.len()),
+                &tr_fmt(
+                    "{} groups · {} controls",
+                    &[&ep.profile.groups.len().to_string(), &ep.profile.controls.len().to_string()],
+                ),
             );
         });
     });
@@ -530,7 +535,7 @@ fn collapse_arrow(ui: &mut Ui, expanded: bool) -> egui::Response {
             c + egui::vec2(3.0, 0.0),
         ]
     };
-    ui.painter().add(egui::Shape::convex_polygon(pts, MUTED, egui::Stroke::NONE));
+    ui.painter().add(egui::Shape::convex_polygon(pts, c_muted(), egui::Stroke::NONE));
     resp
 }
 
@@ -539,7 +544,7 @@ fn assignments_tab(ui: &mut Ui, st: &mut UiState, snap: &Snapshot, eng: &EngineH
     if !snap.config.is_active(profile_id) {
         muted(
             ui,
-            "This profile is not loaded. Load it to control apps; assignments can still be edited and saved.",
+            tr("This profile is not loaded. Load it to control apps; assignments can still be edited and saved."),
         );
     }
     let device_cfg = snap.config.device_config(profile_id);
@@ -551,13 +556,14 @@ fn assignments_tab(ui: &mut Ui, st: &mut UiState, snap: &Snapshot, eng: &EngineH
         .auto_shrink([false, false])
         .show(ui, |ui| {
             if profile.groups.is_empty() {
-                muted(ui, "This profile has no groups yet. Add groups in the Groups tab.");
+                muted(ui, tr("This profile has no groups yet. Add groups in the Groups tab."));
                 return;
             }
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Click a group to show or hide its assignments").size(11.5).color(FAINT));
+                ui.label(RichText::new(tr("Click a group to show or hide its assignments")).size(11.5).color(c_faint()));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ghost_button(ui, if all_expanded { "Collapse all" } else { "Expand all" }).clicked() {
+                    let label = if all_expanded { tr("Collapse all") } else { tr("Expand all") };
+                    if ghost_button(ui, label).clicked() {
                         if all_expanded {
                             st.expanded_groups.clear();
                         } else {
@@ -581,25 +587,28 @@ fn assignments_tab(ui: &mut Ui, st: &mut UiState, snap: &Snapshot, eng: &EngineH
                 let header_resp = ui
                     .horizontal(|ui| {
                         collapse_arrow(ui, expanded);
-                        ui.label(RichText::new(&g.name).size(14.0).strong().color(TEXT));
+                        ui.label(RichText::new(&g.name).size(14.0).strong().color(c_text()));
                         if let Some(l) = live {
                             if l.running {
-                                status(ui, &pct(l.volume), OK);
+                                status(ui, &pct(l.volume), c_ok());
                             }
                             if l.muted {
-                                status(ui, "MUTED", DANGER);
+                                status(ui, tr("MUTED"), c_danger());
                             }
                             if !l.running && l.assigned {
-                                status(ui, "NOT RUNNING", MUTED);
+                                status(ui, tr("NOT RUNNING"), c_muted());
                             }
                         }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             let summary = if rows.is_empty() {
-                                "unassigned".to_string()
+                                tr("unassigned").to_string()
                             } else if live_apps > 0 {
-                                format!("{} active · {} assigned", live_apps, rows.len())
+                                tr_fmt(
+                                    "{} active · {} assigned",
+                                    &[&live_apps.to_string(), &rows.len().to_string()],
+                                )
                             } else {
-                                format!("{} assigned", rows.len())
+                                tr_fmt("{} assigned", &[&rows.len().to_string()])
                             };
                             muted(ui, &summary);
                         });
@@ -620,35 +629,42 @@ fn assignments_tab(ui: &mut Ui, st: &mut UiState, snap: &Snapshot, eng: &EngineH
                 }
 
                 if assignments.is_empty() {
-                    muted(ui, "No application or device assigned.");
+                    muted(ui, tr("No application or device assigned."));
                 }
                 for row in &rows {
                     ui.horizontal(|ui| {
-                        let color = if row.live { OK } else { FAINT };
+                        let color = if row.live { c_ok() } else { c_faint() };
                         dot(ui, color);
-                        ui.label(RichText::new(&row.label).strong().size(13.0).color(TEXT));
+                        ui.label(RichText::new(&row.label).strong().size(13.0).color(c_text()));
                         let status_text = if row.detail == "audio device" {
-                            if row.live { "connected" } else { "not connected" }
+                            if row.live { tr("connected") } else { tr("not connected") }
                         } else if row.detail == "app in foreground" {
                             ""
                         } else if row.live {
-                            "running"
+                            tr("running")
                         } else {
-                            "not running"
+                            tr("not running")
                         };
                         if !status_text.is_empty() {
                             ui.label(RichText::new(status_text).size(11.5).color(color));
                         }
                         if row.paths.len() > 1 {
-                            ui.label(RichText::new(format!("· {} paths", row.paths.len())).size(11.5).color(MUTED))
-                                .on_hover_text(row.paths.join("\n"));
+                            ui.label(
+                                RichText::new(tr_fmt("· {} paths", &[&row.paths.len().to_string()]))
+                                    .size(11.5)
+                                    .color(c_muted()),
+                            )
+                            .on_hover_text(row.paths.join("\n"));
                         }
                         if !row.sub.is_empty() {
-                            ui.add(egui::Label::new(RichText::new(short_path(&row.sub)).size(11.0).color(FAINT)).truncate())
-                                .on_hover_text(row.paths.join("\n"));
+                            ui.add(
+                                egui::Label::new(RichText::new(short_path(&row.sub)).size(11.0).color(c_faint()))
+                                    .truncate(),
+                            )
+                            .on_hover_text(row.paths.join("\n"));
                         }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if quiet_danger_button(ui, "Remove").clicked() {
+                            if quiet_danger_button(ui, tr("Remove")).clicked() {
                                 for key in &row.keys {
                                     let _ = eng.tx_cmd.send(EngineCmd::UnassignGroup {
                                         profile_id: profile_id.to_string(),
@@ -665,9 +681,9 @@ fn assignments_tab(ui: &mut Ui, st: &mut UiState, snap: &Snapshot, eng: &EngineH
                     let mut selected: Option<GroupAssignment> = None;
                     egui::ComboBox::from_id_salt(("assign-session", profile_id, gid))
                         .width(270.0)
-                        .selected_text("+ Assign application…")
+                        .selected_text(tr("+ Assign application…"))
                         .show_ui(ui, |ui| {
-                            if ui.selectable_label(false, "Focus (app in foreground)").clicked() {
+                            if ui.selectable_label(false, tr("Focus (app in foreground)")).clicked() {
                                 selected = Some(GroupAssignment::focus());
                             }
                             ui.separator();
@@ -682,12 +698,12 @@ fn assignments_tab(ui: &mut Ui, st: &mut UiState, snap: &Snapshot, eng: &EngineH
                                 }
                             }
                             if shown == 0 {
-                                ui.label(RichText::new("No audio applications found yet").color(MUTED));
+                                ui.label(RichText::new(tr("No audio applications found yet")).color(c_muted()));
                             }
                         });
                     egui::ComboBox::from_id_salt(("assign-device", profile_id, gid))
                         .width(240.0)
-                        .selected_text("+ Assign audio device…")
+                        .selected_text(tr("+ Assign audio device…"))
                         .show_ui(ui, |ui| {
                             for d in &snap.devices {
                                 let label = format!(
@@ -710,7 +726,7 @@ fn assignments_tab(ui: &mut Ui, st: &mut UiState, snap: &Snapshot, eng: &EngineH
                             assignment: a,
                         });
                     }
-                    if !assignments.is_empty() && quiet_danger_button(ui, "Clear").clicked() {
+                    if !assignments.is_empty() && quiet_danger_button(ui, tr("Clear")).clicked() {
                         let _ = eng.tx_cmd.send(EngineCmd::ClearGroupAssignments {
                             profile_id: profile_id.to_string(),
                             group_id: gid.clone(),
@@ -742,13 +758,13 @@ fn groups_tab(ui: &mut Ui, st: &mut UiState, eng: &EngineHandle, profile_id: &st
             egui::vec2(170.0, ui.available_height()),
             egui::Layout::top_down(egui::Align::Min),
             |ui| {
-                if ghost_button(ui, "+ New group").clicked() {
+                if ghost_button(ui, tr("+ New group")).clicked() {
                     let gid = new_ulid();
                     if let Some(ep) = st.edit_profile.as_mut() {
                         ep.profile.groups.insert(
                             gid.clone(),
                             GroupConfig {
-                                name: "New group".into(),
+                                name: tr("New group").to_string(),
                                 ..Default::default()
                             },
                         );
@@ -765,7 +781,7 @@ fn groups_tab(ui: &mut Ui, st: &mut UiState, eng: &EngineHandle, profile_id: &st
                             let g = &profile.groups[gid];
                             let sel = st.selected_group.as_deref() == Some(gid.as_str());
                             let resp = list_row(ui, sel, |ui| {
-                                ui.label(RichText::new(&g.name).size(13.5).color(TEXT));
+                                ui.label(RichText::new(&g.name).size(13.5).color(c_text()));
                             });
                             let click = ui.interact(
                                 resp.response.rect,
@@ -778,14 +794,14 @@ fn groups_tab(ui: &mut Ui, st: &mut UiState, eng: &EngineHandle, profile_id: &st
                             ui.add_space(1.0);
                         }
                         if group_ids.is_empty() {
-                            muted_wrapped(ui, "No groups yet.");
+                            muted_wrapped(ui, tr("No groups yet."));
                         }
                     });
             },
         );
         ui.add_space(6.0);
         let Some(sel_gid) = st.selected_group.clone() else {
-            muted(ui, "Create a group to map controls to it.");
+            muted(ui, tr("Create a group to map controls to it."));
             return;
         };
         ui.allocate_ui_with_layout(
@@ -803,7 +819,7 @@ fn groups_tab(ui: &mut Ui, st: &mut UiState, eng: &EngineHandle, profile_id: &st
                         let Some(g) = ep.profile.groups.get_mut(&sel_gid) else { return };
                         panel(ui, |ui| {
                             ui.horizontal(|ui| {
-                                ui.label(RichText::new("Group name").size(11.5).color(MUTED));
+                                ui.label(RichText::new(tr("Group name")).size(11.5).color(c_muted()));
                                 if ui
                                     .add(egui::TextEdit::singleline(&mut g.name).desired_width(240.0))
                                     .changed()
@@ -811,7 +827,7 @@ fn groups_tab(ui: &mut Ui, st: &mut UiState, eng: &EngineHandle, profile_id: &st
                                     changed = true;
                                 }
                                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                    if quiet_danger_button(ui, "Delete group").clicked() {
+                                    if quiet_danger_button(ui, tr("Delete group")).clicked() {
                                         delete_group = true;
                                     }
                                 });
@@ -823,9 +839,9 @@ fn groups_tab(ui: &mut Ui, st: &mut UiState, eng: &EngineHandle, profile_id: &st
                             let eligible = eligible_controls(&controls_snapshot, role);
                             ui.horizontal_wrapped(|ui| {
                                 ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                                ui.label(RichText::new(*label).size(12.0).color(MUTED));
+                                ui.label(RichText::new(tr(label)).size(12.0).color(c_muted()));
                                 if selected.is_empty() {
-                                    ui.label(RichText::new("· none").size(11.5).color(FAINT));
+                                    ui.label(RichText::new(tr("None")).size(11.5).color(c_faint()));
                                 }
                                 let mut remove: Option<String> = None;
                                 for cid in &selected {
@@ -839,12 +855,12 @@ fn groups_tab(ui: &mut Ui, st: &mut UiState, eng: &EngineHandle, profile_id: &st
                                         ""
                                     };
                                     let color = match role_kind(role) {
-                                        RoleKind::Fader => FADER,
-                                        RoleKind::Button => BUTTON,
-                                        RoleKind::Indicator => INDICATOR,
+                                        RoleKind::Fader => c_fader(),
+                                        RoleKind::Button => c_button(),
+                                        RoleKind::Indicator => c_indicator(),
                                     };
                                     if chip(ui, &format!("{} {} ×", name, suffix), color)
-                                        .on_hover_text("Click to remove")
+                                        .on_hover_text(tr("Click to remove"))
                                         .clicked()
                                     {
                                         remove = Some(cid.clone());
@@ -861,7 +877,7 @@ fn groups_tab(ui: &mut Ui, st: &mut UiState, eng: &EngineHandle, profile_id: &st
                                     .collect();
                                 if !options.is_empty() {
                                     egui::ComboBox::from_id_salt(("add-role", &sel_gid, role))
-                                        .selected_text("+ Add")
+                                        .selected_text(tr("+ Add"))
                                         .width(72.0)
                                         .show_ui(ui, |ui| {
                                             for (cid, name) in options {
@@ -922,7 +938,7 @@ mod tests {
             instance_id: format!("{exe}|1"),
             exe: Some(exe.to_string()),
             name: "App".into(),
-            ..Default::default()
+            ..SessionInfo::default()
         }
     }
 

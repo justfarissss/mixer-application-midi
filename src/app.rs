@@ -1,22 +1,34 @@
 //! The eframe application: navigation, tray icon, window management, OSD
-//! viewport and toasts.
+//! viewport, update banner and toasts.
 
 use std::time::{Duration, Instant};
 
-use eframe::egui::{self, Color32, RichText};
+use eframe::egui::{self, RichText};
 use tray_icon::menu::{Menu, MenuEvent, MenuItem};
 use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 
-use crate::config::APP_NAME;
+use crate::config::{APP_NAME, APP_SHORT, APP_VERSION};
 use crate::engine::{EngineCmd, EngineEvent, EngineHandle};
+use crate::i18n::{self, tr, tr_fmt, Lang};
 use crate::icon::{icon_rgba, ICON_SIZE};
 use crate::logging;
 use crate::monitors::{list_monitors, MonitorInfo};
-use crate::ui::{self, osd, theme, EditProfile, Page, ProfileTab, UiState};
+use crate::ui::settings::{self, UpdateView};
+use crate::ui::theme::{self, ThemeMode};
+use crate::ui::{self, osd, EditProfile, Page, ProfileTab, UiState};
+use crate::updater::{self, UpdateCmd, UpdateEvent, UpdateInfo};
+
+/// Background update check interval while the app is running.
+const UPDATE_CHECK_INTERVAL: Duration = Duration::from_secs(30 * 60);
+/// Delay before the first background check after start.
+const FIRST_UPDATE_CHECK_DELAY: Duration = Duration::from_secs(5);
 
 pub struct MamApp {
     pub engine: EngineHandle,
     pub st: UiState,
+    updater: updater::UpdaterHandle,
+    pub upd: UpdateView,
+    next_update_check: Instant,
     tray: Option<TrayIcon>,
     menu_open: Option<MenuItem>,
     menu_restart: Option<MenuItem>,
@@ -32,6 +44,7 @@ pub struct MamApp {
     hide_at_start: bool,
     /// True while the main window is hidden in the tray.
     hidden: bool,
+    last_lang: Lang,
 }
 
 impl MamApp {
@@ -63,9 +76,18 @@ impl MamApp {
                 _ => ProfileTab::Assignments,
             };
         }
+        if let Ok(expand) = std::env::var("MM_RS_DEBUG_EXPAND") {
+            if expand == "all" {
+                st.expanded_groups.insert("__expand_all__".to_string());
+            }
+        }
+        let updater = updater::spawn_updater();
         let mut app = Self {
             engine,
             st,
+            updater,
+            upd: UpdateView::default(),
+            next_update_check: Instant::now() + FIRST_UPDATE_CHECK_DELAY,
             tray: None,
             menu_open: None,
             menu_restart: None,
@@ -78,6 +100,7 @@ impl MamApp {
             live_ui_sent: false,
             hide_at_start: start_minimised,
             hidden: start_minimised,
+            last_lang: i18n::lang(),
         };
         app.setup_tray();
         app
@@ -85,9 +108,9 @@ impl MamApp {
 
     fn setup_tray(&mut self) {
         let menu = Menu::new();
-        let open_item = MenuItem::new("Open Mixer Application MIDI", true, None);
-        let restart_item = MenuItem::new("Restart", true, None);
-        let quit_item = MenuItem::new("Quit", true, None);
+        let open_item = MenuItem::new(tr("Open Mixer Application MIDI"), true, None);
+        let restart_item = MenuItem::new(tr("Restart"), true, None);
+        let quit_item = MenuItem::new(tr("Quit"), true, None);
         let sep1 = tray_icon::menu::PredefinedMenuItem::separator();
         let _ = menu.append(&open_item);
         let _ = menu.append(&sep1);
@@ -96,12 +119,7 @@ impl MamApp {
         let icon = tray_icon::Icon::from_rgba(icon_rgba(), ICON_SIZE, ICON_SIZE).ok();
         let mut builder = TrayIconBuilder::new()
             .with_menu(Box::new(menu))
-            .with_tooltip(format!(
-                "{} ({}) v{}",
-                APP_NAME,
-                crate::config::APP_SHORT,
-                crate::config::APP_VERSION
-            ));
+            .with_tooltip(format!("{} ({}) v{}", APP_NAME, APP_SHORT, APP_VERSION));
         if let Some(icon) = icon {
             builder = builder.with_icon(icon);
         }
@@ -115,6 +133,25 @@ impl MamApp {
             Err(e) => {
                 logging::error(&format!("Failed to create tray icon: {e}"));
             }
+        }
+    }
+
+    fn refresh_tray_texts(&mut self) {
+        if self.last_lang == i18n::lang() {
+            return;
+        }
+        self.last_lang = i18n::lang();
+        if let Some(item) = &self.menu_open {
+            item.set_text(tr("Open Mixer Application MIDI"));
+        }
+        if let Some(item) = &self.menu_restart {
+            item.set_text(tr("Restart"));
+        }
+        if let Some(item) = &self.menu_quit {
+            item.set_text(tr("Quit"));
+        }
+        if let Some(tray) = &self.tray {
+            let _ = tray.set_tooltip(Some(format!("{} ({}) v{}", APP_NAME, APP_SHORT, APP_VERSION)));
         }
     }
 
@@ -185,7 +222,7 @@ impl MamApp {
                     self.st.selected_profile = Some(id.clone());
                     self.st.edit_profile = None;
                     self.st.last_snapshot_profile = None;
-                    self.st.toast(false, "Profile created");
+                    self.st.toast(false, tr("Profile created"));
                 }
                 Ok(EngineEvent::Toast { error, message }) => {
                     self.st.toast(error, message);
@@ -196,39 +233,68 @@ impl MamApp {
         }
     }
 
-    fn sync_edit_profile(&mut self, snap: &crate::engine::Snapshot) {
-        let Some(sel) = self.st.selected_profile.clone() else {
-            return;
-        };
-        let Some(p) = snap.config.profile(&sel).cloned() else {
-            self.st.edit_profile = None;
-            self.st.selected_profile = None;
-            self.st.last_snapshot_profile = None;
-            return;
-        };
-        match &mut self.st.edit_profile {
-            Some(ep) if ep.id == sel => {
-                let last = self.st.last_snapshot_profile.clone();
-                let external = match &last {
-                    Some((lid, lp)) => lid == &sel && lp != &p,
-                    None => true,
-                };
-                if external {
-                    let no_local_edits = last.as_ref().map(|(_, lp)| *lp == ep.profile).unwrap_or(true);
-                    if no_local_edits {
-                        ep.profile = p.clone();
+    /// Drain updater events and react to them (banner, progress, install).
+    fn handle_updater(&mut self, ctx: &egui::Context) {
+        while let Ok(ev) = self.updater.rx_event.try_recv() {
+            match ev {
+                UpdateEvent::Checking => {
+                    self.upd.checking = true;
+                    self.upd.error = None;
+                }
+                UpdateEvent::UpToDate(v) => {
+                    self.upd.checking = false;
+                    self.upd.up_to_date = true;
+                    self.upd.latest_version = Some(v);
+                    self.upd.available = None;
+                    self.upd.error = None;
+                }
+                UpdateEvent::Available(info) => {
+                    self.upd.checking = false;
+                    self.upd.up_to_date = false;
+                    self.upd.available = Some(info);
+                    self.upd.error = None;
+                    self.upd.downloading = None;
+                }
+                UpdateEvent::Progress(p) => {
+                    if let Some(info) = self.upd.available.clone() {
+                        self.upd.downloading = Some((info, p));
                     }
-                    self.st.last_snapshot_profile = Some((sel, p));
+                }
+                UpdateEvent::Downloaded(info) => {
+                    self.upd.downloading = None;
+                    logging::info(&format!("Update v{} downloaded; installing and restarting", info.version));
+                    match updater::start_downloaded_update() {
+                        Ok(pid) => {
+                            logging::info(&format!("Restarting into the new version (pid {pid})"));
+                            self.quitting = true;
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
+                        Err(e) => {
+                            logging::error(&format!("Failed to install update: {e}"));
+                            self.st.toast(true, e);
+                        }
+                    }
+                }
+                UpdateEvent::Error(e) => {
+                    self.upd.checking = false;
+                    self.upd.downloading = None;
+                    self.upd.error = Some(e);
                 }
             }
-            _ => {
-                self.st.edit_profile = Some(EditProfile {
-                    id: sel.clone(),
-                    profile: p.clone(),
-                });
-                self.st.last_snapshot_profile = Some((sel, p));
-            }
         }
+        let now = Instant::now();
+        if now >= self.next_update_check
+            && !self.upd.checking
+            && self.upd.downloading.is_none()
+        {
+            self.next_update_check = now + UPDATE_CHECK_INTERVAL;
+            let _ = self.updater.tx_cmd.send(UpdateCmd::Check);
+        }
+    }
+
+    fn start_update(&mut self, info: &UpdateInfo) {
+        self.upd.downloading = Some((info.clone(), 0.0));
+        let _ = self.updater.tx_cmd.send(UpdateCmd::DownloadAndInstall(info.clone()));
     }
 
     fn handle_key_capture(&mut self, ctx: &egui::Context) {
@@ -294,14 +360,24 @@ impl MamApp {
             ui.add_space(2.0);
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 1.0;
-                ui.label(RichText::new("Mixer Application").size(14.0).strong().color(theme::TEXT));
-                ui.label(RichText::new("MIDI · MAM").size(11.0).strong().color(theme::ACCENT));
+                ui.label(
+                    RichText::new("Mixer Application")
+                        .size(14.0)
+                        .strong()
+                        .color(theme::c_sidebar_text()),
+                );
+                ui.label(
+                    RichText::new("MIDI · MAM")
+                        .size(11.0)
+                        .strong()
+                        .color(theme::c_accent()),
+                );
             });
         });
         ui.label(
-            RichText::new(format!("v{} · native Rust build", crate::config::APP_VERSION))
+            RichText::new(tr_fmt("v{} · native Rust build", &[APP_VERSION]))
                 .size(10.5)
-                .color(theme::FAINT),
+                .color(theme::c_sidebar_muted()),
         );
         ui.add_space(12.0);
 
@@ -320,17 +396,27 @@ impl MamApp {
             );
             let hovered = resp.hovered();
             if selected {
-                ui.painter().rect_filled(rect, egui::CornerRadius::same(6), theme::SURFACE_2);
-                let bar = egui::Rect::from_min_size(rect.min + egui::vec2(0.0, 6.0), egui::vec2(2.5, rect.height() - 12.0));
-                ui.painter().rect_filled(bar, egui::CornerRadius::same(1), theme::ACCENT);
+                ui.painter()
+                    .rect_filled(rect, egui::CornerRadius::same(6), theme::c_sidebar_active());
+                let bar = egui::Rect::from_min_size(
+                    rect.min + egui::vec2(0.0, 6.0),
+                    egui::vec2(2.5, rect.height() - 12.0),
+                );
+                ui.painter()
+                    .rect_filled(bar, egui::CornerRadius::same(1), theme::c_accent());
             } else if hovered {
-                ui.painter().rect_filled(rect, egui::CornerRadius::same(6), theme::SURFACE.gamma_multiply(0.8));
+                ui.painter()
+                    .rect_filled(rect, egui::CornerRadius::same(6), theme::c_sidebar_hover());
             }
-            let text_color = if selected { theme::ACCENT } else { theme::TEXT };
+            let text_color = if selected {
+                theme::c_accent()
+            } else {
+                theme::c_sidebar_text()
+            };
             ui.painter().text(
                 rect.left_center() + egui::vec2(14.0, 0.0),
                 egui::Align2::LEFT_CENTER,
-                label,
+                tr(label),
                 egui::FontId::proportional(14.0),
                 text_color,
             );
@@ -340,36 +426,59 @@ impl MamApp {
             ui.add_space(2.0);
         }
 
-        // Footer: active profiles
+        // Footer: active controllers
         let avail = ui.available_height();
         if avail > 130.0 {
             ui.add_space(avail - 130.0);
         }
         ui.add(egui::Separator::default().spacing(4.0));
-        ui.label(RichText::new("ACTIVE CONTROLLERS").size(10.0).strong().color(theme::FAINT));
+        ui.label(
+            RichText::new(tr("ACTIVE CONTROLLERS"))
+                .size(10.0)
+                .strong()
+                .color(theme::c_sidebar_muted()),
+        );
         ui.add_space(2.0);
         if snap.active.is_empty() {
-            ui.label(RichText::new("None loaded").size(11.5).color(theme::MUTED));
+            ui.label(
+                RichText::new(tr("None loaded"))
+                    .size(11.5)
+                    .color(theme::c_sidebar_muted()),
+            );
         }
         for (_id, a) in &snap.active {
-            ui.label(RichText::new(&a.name).size(12.5).strong().color(theme::TEXT));
+            ui.label(
+                RichText::new(&a.name)
+                    .size(12.5)
+                    .strong()
+                    .color(theme::c_sidebar_text()),
+            );
             let inputs = if a.inputs.is_empty() {
                 a.input.clone()
             } else {
                 a.inputs.join(" + ")
             };
             ui.add(
-                egui::Label::new(RichText::new(inputs).size(10.5).color(theme::MUTED)).truncate(),
+                egui::Label::new(RichText::new(inputs).size(10.5).color(theme::c_sidebar_muted()))
+                    .truncate(),
             );
             if let Some(last) = &a.last_midi {
-                ui.label(RichText::new(format!("last: {last}")).size(10.0).color(theme::FAINT));
+                ui.label(
+                    RichText::new(format!("last: {last}"))
+                        .size(10.0)
+                        .color(theme::c_sidebar_muted()),
+                );
             }
         }
         // Profiles marked active but waiting for their controller.
         for id in snap.config.active_profile_ids() {
             if !snap.active.contains_key(&id) {
                 if let Some(p) = snap.config.profile(&id) {
-                    ui.label(RichText::new(format!("{} – waiting for MIDI", p.name)).size(11.0).color(theme::ACCENT));
+                    ui.label(
+                        RichText::new(format!("{} – {}", p.name, tr("WAITING FOR MIDI")))
+                            .size(11.0)
+                            .color(theme::c_accent()),
+                    );
                 }
             }
         }
@@ -391,6 +500,7 @@ impl eframe::App for MamApp {
         }
         self.handle_tray(ctx);
         self.handle_engine_events();
+        self.handle_updater(ctx);
         if self.hidden && self.osd_active() {
             ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaintWhileHidden);
             ctx.request_repaint_after(Duration::from_millis(16));
@@ -438,18 +548,21 @@ impl eframe::App for MamApp {
 
         self.handle_tray(ctx);
         self.handle_engine_events();
+        self.handle_updater(ctx);
         self.handle_key_capture(ctx);
 
         let snap = self.engine.snapshot.read().clone();
-        self.sync_edit_profile(&snap);
+        self.sync_edit_profile_with_ctx(&snap, ctx);
         self.st.prune_toasts();
+        self.refresh_tray_texts();
+
         // Debug helper for screenshots: MM_RS_DEBUG_EXPAND=all expands every group.
-        if std::env::var("MM_RS_DEBUG_EXPAND").map(|v| v == "all").unwrap_or(false)
-            && self.st.expanded_groups.is_empty()
-        {
+        if self.st.expanded_groups.contains("__expand_all__") {
             if let Some(ep) = &self.st.edit_profile {
-                for gid in ep.profile.groups.keys() {
-                    self.st.expanded_groups.insert(gid.clone());
+                if self.st.expanded_groups.len() == 1 {
+                    for gid in ep.profile.groups.keys() {
+                        self.st.expanded_groups.insert(gid.clone());
+                    }
                 }
             }
         }
@@ -474,7 +587,7 @@ impl eframe::App for MamApp {
                 .show_separator_line(false)
                 .frame(
                     egui::Frame::new()
-                        .fill(theme::SIDEBAR)
+                        .fill(theme::c_sidebar())
                         .inner_margin(egui::Margin::symmetric(12, 8)),
                 )
                 .show(root_ui, |ui| {
@@ -485,31 +598,55 @@ impl eframe::App for MamApp {
             egui::CentralPanel::default()
                 .frame(
                     egui::Frame::new()
-                        .fill(theme::BG)
+                        .fill(theme::c_bg())
                         .inner_margin(egui::Margin::same(14)),
                 )
-                .show(root_ui, |ui| match self.st.page {
-                    Page::Profiles => ui::profiles::show(ui, &mut self.st, &snap, &self.engine),
-                    Page::Control => ui::control::show(ui, &mut self.st, &snap, &self.engine),
-                    Page::Live => ui::live::show(ui, &mut self.st, &snap, &self.engine),
-                    Page::Settings => {
-                        ui::settings::show(ui, &mut self.st, &snap, &self.engine, &self.monitors)
+                .show(root_ui, |ui| {
+                    // Update banner (available or downloading)
+                    self.update_banner(ui);
+                    match self.st.page {
+                        Page::Profiles => ui::profiles::show(ui, &mut self.st, &snap, &self.engine),
+                        Page::Control => ui::control::show(ui, &mut self.st, &snap, &self.engine),
+                        Page::Live => ui::live::show(ui, &mut self.st, &snap, &self.engine),
+                        Page::Settings => {
+                            let actions = ui::settings::show(
+                                ui,
+                                &mut self.st,
+                                &snap,
+                                &self.engine,
+                                &self.monitors,
+                                &mut self.upd,
+                            );
+                            if actions.check_updates {
+                                self.next_update_check = Instant::now() + UPDATE_CHECK_INTERVAL;
+                                let _ = self.updater.tx_cmd.send(UpdateCmd::Check);
+                            }
+                            if actions.install_update {
+                                if let Some(info) = self.upd.available.clone() {
+                                    self.start_update(&info);
+                                }
+                            }
+                            if actions.open_release {
+                                let _ = crate::actions::run_file(updater::RELEASES_PAGE);
+                            }
+                        }
+                        Page::About => ui::about::show(ui, &mut self.st, &snap, &self.engine),
                     }
-                    Page::About => ui::about::show(ui, &mut self.st, &snap, &self.engine),
                 });
 
             // Toasts (bottom right)
             if !self.st.toasts.is_empty() {
                 let toast_ctx = root_ui.ctx().clone();
-                egui::Area::new(egui::Id::unique("mm-toasts"))
+                let p = theme::pal();
+                egui::Area::new(egui::Id::unique("mam-toasts"))
                     .anchor(egui::Align2::RIGHT_BOTTOM, egui::vec2(-14.0, -14.0))
                     .order(egui::Order::Foreground)
                     .show(&toast_ctx, |ui| {
                         for t in self.st.toasts.iter().rev() {
                             let (bg, fg) = if t.error {
-                                (Color32::from_rgb(58, 24, 32), theme::DANGER)
+                                (p.toast_err_bg, theme::c_danger())
                             } else {
-                                (Color32::from_rgb(20, 50, 42), theme::OK)
+                                (p.toast_ok_bg, theme::c_ok())
                             };
                             egui::Frame::new()
                                 .fill(bg)
@@ -527,11 +664,7 @@ impl eframe::App for MamApp {
         }
 
         // OSD viewport
-        let osd_active = snap
-            .osd
-            .as_ref()
-            .map(|o| o.is_active())
-            .unwrap_or(false);
+        let osd_active = snap.osd.as_ref().map(|o| o.is_active()).unwrap_or(false);
         if osd_active {
             if let Some(osd_msg) = &snap.osd {
                 let settings = &snap.config.user.settings;
@@ -574,3 +707,111 @@ impl eframe::App for MamApp {
         logging::info("UI exited");
     }
 }
+
+impl MamApp {
+    fn sync_edit_profile_with_ctx(&mut self, snap: &crate::engine::Snapshot, ctx: &egui::Context) {
+        let want_lang = Lang::from_code(&snap.config.user.settings.language).unwrap_or(Lang::En);
+        if want_lang != i18n::lang() {
+            i18n::set_lang(want_lang);
+        }
+        let want_mode = ThemeMode::from_code(&snap.config.user.settings.theme).unwrap_or_default();
+        if want_mode != theme::mode() {
+            theme::set_mode(want_mode);
+            theme::apply_style(ctx);
+        }
+        let Some(sel) = self.st.selected_profile.clone() else {
+            return;
+        };
+        let Some(p) = snap.config.profile(&sel).cloned() else {
+            self.st.edit_profile = None;
+            self.st.selected_profile = None;
+            self.st.last_snapshot_profile = None;
+            return;
+        };
+        match &mut self.st.edit_profile {
+            Some(ep) if ep.id == sel => {
+                let last = self.st.last_snapshot_profile.clone();
+                let external = match &last {
+                    Some((lid, lp)) => lid == &sel && lp != &p,
+                    None => true,
+                };
+                if external {
+                    let no_local_edits = last.as_ref().map(|(_, lp)| *lp == ep.profile).unwrap_or(true);
+                    if no_local_edits {
+                        ep.profile = p.clone();
+                    }
+                    self.st.last_snapshot_profile = Some((sel, p));
+                }
+            }
+            _ => {
+                self.st.edit_profile = Some(EditProfile {
+                    id: sel.clone(),
+                    profile: p.clone(),
+                });
+                self.st.last_snapshot_profile = Some((sel, p));
+            }
+        }
+    }
+
+    fn update_banner(&mut self, ui: &mut egui::Ui) {
+        // Downloading in progress
+        if let Some((info, progress)) = self.upd.downloading.clone() {
+            theme::panel(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new(tr_fmt(
+                            "Downloading update… {}%",
+                            &[&((progress * 100.0).round() as i32).to_string()],
+                        ))
+                        .strong()
+                        .color(theme::c_accent()),
+                    );
+                    ui.label(RichText::new(format!("v{}", info.version)).size(11.5).color(theme::c_muted()));
+                });
+                theme::meter_bar(ui, ui.available_width(), progress, theme::c_accent(), 6.0);
+            });
+            ui.add_space(4.0);
+            return;
+        }
+        // Available update
+        let info = match self.upd.show_banner() {
+            Some(i) => i.clone(),
+            None => return,
+        };
+        let mut install = false;
+        let mut postpone = false;
+        theme::panel(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.label(
+                    RichText::new(tr_fmt(
+                        "Update available: v{} (you have v{})",
+                        &[&info.version, APP_VERSION],
+                    ))
+                    .strong()
+                    .color(theme::c_accent()),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if theme::ghost_button(ui, tr("Later")).clicked() {
+                        postpone = true;
+                    }
+                    if theme::ok_button(ui, tr("Update now")).clicked() {
+                        install = true;
+                    }
+                    if info.asset_url.is_none() {
+                        ui.label(
+                            RichText::new(tr("This release has no Windows .exe asset")).size(11.5).color(theme::c_danger()),
+                        );
+                    }
+                });
+            });
+        });
+        ui.add_space(4.0);
+        if install {
+            self.start_update(&info);
+        }
+        if postpone {
+            settings::postpone(&mut self.upd);
+        }
+    }
+}
+

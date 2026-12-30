@@ -30,6 +30,12 @@ fn default_curve() -> f64 {
 fn default_osd_position() -> String {
     "topLeft".to_string()
 }
+fn default_theme() -> String {
+    "dark".to_string()
+}
+fn default_language() -> String {
+    "en".to_string()
+}
 
 /// `%APPDATA%\midi-mixer-app` – the exact folder used by the original app.
 /// `MM_RS_CONFIG_DIR` can override it (used for tests / portable setups).
@@ -101,6 +107,12 @@ pub struct AppSettings {
     /// MIDI controller it is bound to is connected (controller presets).
     #[serde(default = "default_true")]
     pub auto_load_controllers: bool,
+    /// UI theme: "dark" (default) or "light" (original MIDI Mixer look).
+    #[serde(default = "default_theme")]
+    pub theme: String,
+    /// UI language code: "en" (default) or "id".
+    #[serde(default = "default_language")]
+    pub language: String,
     #[serde(flatten)]
     pub extra: Extra,
 }
@@ -119,6 +131,8 @@ impl Default for AppSettings {
             auto_update: None,
             path_follow: true,
             auto_load_controllers: true,
+            theme: default_theme(),
+            language: default_language(),
             extra: Extra::new(),
         }
     }

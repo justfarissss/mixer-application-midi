@@ -1,7 +1,8 @@
 //! Mixer Application MIDI (MAM) – lightweight native Rust reimplementation of
 //! MIDI Mixer 2.7.3. Created by F4R1S, AI contribution: OpenCode.
 //!
-//! No auto-updater, no telemetry, no network access.
+//! Updates are delivered through GitHub Releases (online), there is no
+//! telemetry and no connection to the original MIDI Mixer servers.
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![allow(non_snake_case)]
@@ -13,6 +14,7 @@ mod autostart;
 mod config;
 mod engine;
 mod file_dialog;
+mod i18n;
 mod icon;
 mod keys;
 mod logging;
@@ -22,6 +24,7 @@ mod monitors;
 mod selftest;
 mod ulid;
 mod ui;
+mod updater;
 
 use eframe::egui;
 use crate::config::{APP_NAME, APP_VERSION};
@@ -41,6 +44,7 @@ OPTIONS:
   --dump-audio        Print the current audio sessions / devices and exit
   --dump-midi         Print the available MIDI ports and exit
   --dump-monitors     Print the monitors (with real EDID names) and exit
+  --check-update      Check GitHub Releases for the latest version and exit
   --selftest          Run the live WASAPI self-test and exit
   --version            Print the version and exit
   --help               Show this help
@@ -254,6 +258,7 @@ fn main() {
                 | "--dump-config"
                 | "--dump-midi"
                 | "--dump-monitors"
+                | "--check-update"
                 | "--selftest"
         )
     });
@@ -278,6 +283,25 @@ fn main() {
     }
     if args.iter().any(|a| a == "--dump-midi") {
         dump_midi();
+        return;
+    }
+    if args.iter().any(|a| a == "--check-update") {
+        match updater::check_latest(5000) {
+            Ok(Some(info)) => {
+                println!("latest release: {}", info.tag);
+                println!("name: {}", info.name);
+                println!("url: {}", info.html_url);
+                println!("asset: {:?} ({:?} bytes)", info.asset_name, info.asset_size);
+                println!("download: {:?}", info.asset_url);
+                println!("sha256: {:?}", info.sha256);
+                println!(
+                    "update available: {}",
+                    updater::version_newer(&info.version, APP_VERSION)
+                );
+            }
+            Ok(None) => println!("no release found"),
+            Err(e) => println!("update check failed: {e}"),
+        }
         return;
     }
     if args.iter().any(|a| a == "--dump-monitors") {
@@ -329,6 +353,26 @@ fn main() {
         } else {
             logging::info("Created a new user-settings.json with defaults");
         }
+    }
+
+    // Apply the saved language and theme (English + dark by default).
+    i18n::set_lang(
+        i18n::Lang::from_code(&store.user.settings.language).unwrap_or(i18n::Lang::En),
+    );
+    ui::theme::set_mode(
+        ui::theme::ThemeMode::from_code(&store.user.settings.theme).unwrap_or_default(),
+    );
+    logging::info(&format!(
+        "Language: {}, theme: {}",
+        i18n::lang().code(),
+        ui::theme::mode().code()
+    ));
+
+    // Silent online update from GitHub Releases before the UI starts. When a
+    // newer release exists it is downloaded, installed and started right away
+    // (no prompt) so that the running version is always the latest one.
+    if updater::silent_update_at_startup() {
+        return;
     }
 
     // Startup handling: Mixer Application MIDI replaces the original MIDI Mixer

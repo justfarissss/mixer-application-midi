@@ -3,10 +3,11 @@
 
 use std::time::Instant;
 
-use eframe::egui::{self, Color32, CornerRadius, RichText};
+use eframe::egui::{self, Color32, CornerRadius};
 
 use super::theme::*;
 use crate::engine::{OsdMessage, OSD_DURATION_SECS};
+use crate::i18n::tr;
 use crate::monitors::{resolve_monitor, MonitorInfo};
 
 pub const OSD_W: f32 = 340.0;
@@ -89,10 +90,11 @@ fn draw(ui: &mut egui::Ui, osd: &OsdMessage) {
         osd.volume.clamp(0.0, 1.0)
     };
     // Smooth the bar with a time-based low-pass filter (stored in egui temp data).
-    let bar_id = egui::Id::unique("mm-osd-bar");
+    let bar_id = egui::Id::unique("mam-osd-bar");
     let now = Instant::now();
     let smoothed: f32 = ui.ctx().data_mut(|d| {
-        let state: &mut (u64, f32, Instant) = d.get_temp_mut_or_insert_with(bar_id, || (osd.seq, target_fraction, now));
+        let state: &mut (u64, f32, Instant) =
+            d.get_temp_mut_or_insert_with(bar_id, || (osd.seq, target_fraction, now));
         if state.0 != osd.seq {
             // New event: keep the current visual level as the starting point for the lerp.
             state.0 = osd.seq;
@@ -109,17 +111,24 @@ fn draw(ui: &mut egui::Ui, osd: &OsdMessage) {
     });
 
     let painter = ui.painter();
-    let bg = with_alpha(Color32::from_rgb(22, 18, 34), 0.94 * alpha);
+    let light = is_light();
+    let pal = pal();
+    let bg_color = if light {
+        Color32::from_rgb(255, 255, 255)
+    } else {
+        Color32::from_rgb(22, 18, 34)
+    };
+    let bg = with_alpha(bg_color, if light { 0.96 } else { 0.94 } * alpha);
     painter.rect_filled(rect, CornerRadius::same(12), bg);
     painter.rect_stroke(
         rect,
         CornerRadius::same(12),
-        egui::Stroke::new(1.0, with_alpha(BORDER_LIGHT, alpha)),
+        egui::Stroke::new(1.0, with_alpha(pal.border_light, alpha)),
         egui::StrokeKind::Inside,
     );
 
     let inner = rect.shrink2(egui::vec2(16.0, 12.0));
-    let title_color = with_alpha(TEXT, alpha);
+    let title_color = with_alpha(if light { pal.text } else { Color32::from_rgb(236, 232, 245) }, alpha);
     painter.text(
         inner.left_top() + egui::vec2(0.0, 10.0),
         egui::Align2::LEFT_CENTER,
@@ -129,7 +138,7 @@ fn draw(ui: &mut egui::Ui, osd: &OsdMessage) {
     );
 
     let pct_text = if osd.mute {
-        "MUTED".to_string()
+        tr("MUTED").to_string()
     } else {
         format!("{}%", (osd.volume.clamp(0.0, 1.0) * 100.0).round() as i32)
     };
@@ -138,7 +147,11 @@ fn draw(ui: &mut egui::Ui, osd: &OsdMessage) {
         egui::Align2::RIGHT_CENTER,
         pct_text,
         egui::FontId::proportional(14.0),
-        if osd.mute { with_alpha(DANGER, alpha) } else { title_color },
+        if osd.mute {
+            with_alpha(Color32::from_rgb(248, 113, 113), alpha)
+        } else {
+            title_color
+        },
     );
 
     // Bar
@@ -147,11 +160,12 @@ fn draw(ui: &mut egui::Ui, osd: &OsdMessage) {
         egui::pos2(inner.left(), inner.bottom() - bar_h - 7.0),
         egui::vec2(inner.width(), bar_h),
     );
-    painter.rect_filled(bar_rect, CornerRadius::same(4), with_alpha(SURFACE_3, alpha));
+    let track = with_alpha(pal.surface_3, alpha);
+    painter.rect_filled(bar_rect, CornerRadius::same(4), track);
     let fill_w = bar_rect.width() * smoothed.clamp(0.0, 1.0);
     if fill_w > 0.5 {
         let fill_rect = egui::Rect::from_min_size(bar_rect.min, egui::vec2(fill_w, bar_h));
-        let col = if osd.mute { MUTED } else { ACCENT };
+        let col = if osd.mute { pal.muted } else { pal.accent };
         painter.rect_filled(fill_rect, CornerRadius::same(4), with_alpha(col, alpha));
     }
     // Knob
@@ -168,8 +182,9 @@ fn draw(ui: &mut egui::Ui, osd: &OsdMessage) {
     painter.circle_stroke(
         knob,
         7.0,
-        egui::Stroke::new(2.0, with_alpha(if osd.mute { DANGER } else { ACCENT }, alpha)),
+        egui::Stroke::new(
+            2.0,
+            with_alpha(if osd.mute { pal.danger } else { pal.accent }, alpha),
+        ),
     );
-
-    let _ = RichText::new("");
 }

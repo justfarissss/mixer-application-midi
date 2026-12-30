@@ -7,6 +7,7 @@ use super::theme::*;
 use super::UiState;
 use crate::audio::{DeviceFlow, DeviceInfo, SessionInfo};
 use crate::engine::{EngineCmd, EngineHandle, Snapshot};
+use crate::i18n::{tr, tr_fmt};
 
 fn cell(ui: &mut Ui, width: f32, add: impl FnOnce(&mut Ui)) {
     ui.allocate_ui_with_layout(
@@ -22,26 +23,35 @@ fn cell(ui: &mut Ui, width: f32, add: impl FnOnce(&mut Ui)) {
 
 pub fn show(ui: &mut Ui, st: &mut UiState, snap: &Snapshot, eng: &EngineHandle) {
     ui.horizontal(|ui| {
-        ui.label(RichText::new("Live mixer").size(20.0).strong().color(TEXT));
+        ui.label(RichText::new(tr("Live mixer")).size(20.0).strong().color(c_text()));
         status(
             ui,
-            &format!("{} apps", snap.sessions.iter().filter(|s| s.exe.is_some()).count()),
-            MUTED,
+            &tr_fmt("{} apps", &[&snap.sessions.iter().filter(|s| s.exe.is_some()).count().to_string()]),
+            c_muted(),
         );
         status(
             ui,
-            &format!("{} outputs", snap.devices.iter().filter(|d| d.flow == DeviceFlow::Render).count()),
-            MUTED,
+            &tr_fmt(
+                "{} outputs",
+                &[&snap.devices.iter().filter(|d| d.flow == DeviceFlow::Render).count().to_string()],
+            ),
+            c_muted(),
         );
         status(
             ui,
-            &format!("{} inputs", snap.devices.iter().filter(|d| d.flow == DeviceFlow::Capture).count()),
-            MUTED,
+            &tr_fmt(
+                "{} inputs",
+                &[&snap.devices.iter().filter(|d| d.flow == DeviceFlow::Capture).count().to_string()],
+            ),
+            c_muted(),
         );
     });
-    muted(ui, "Direct control over every Windows audio session and endpoint. Changes are applied immediately.");
+    muted(
+        ui,
+        tr("Direct control over every Windows audio session and endpoint. Changes are applied immediately."),
+    );
     if let Some(err) = &snap.audio_error {
-        ui.colored_label(DANGER, format!("Audio error: {err}"));
+        ui.colored_label(c_danger(), tr_fmt("Audio error: {}", &[err]));
     }
     ui.add_space(4.0);
 
@@ -50,11 +60,12 @@ pub fn show(ui: &mut Ui, st: &mut UiState, snap: &Snapshot, eng: &EngineHandle) 
         .auto_shrink([false, false])
         .show(ui, |ui| {
             panel(ui, |ui| {
-                section_title(ui, "Applications");
-                let mut sessions: Vec<&SessionInfo> = snap.sessions.iter().filter(|s| s.exe.is_some()).collect();
+                section_title(ui, tr("Applications"));
+                let mut sessions: Vec<&SessionInfo> =
+                    snap.sessions.iter().filter(|s| s.exe.is_some()).collect();
                 sessions.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
                 if sessions.is_empty() {
-                    muted(ui, "No audio applications detected.");
+                    muted(ui, tr("No audio applications detected."));
                 }
                 for s in sessions {
                     session_row(ui, s, eng);
@@ -63,8 +74,9 @@ pub fn show(ui: &mut Ui, st: &mut UiState, snap: &Snapshot, eng: &EngineHandle) 
             ui.add_space(6.0);
 
             panel(ui, |ui| {
-                section_title(ui, "Output devices");
-                let mut devs: Vec<&DeviceInfo> = snap.devices.iter().filter(|d| d.flow == DeviceFlow::Render).collect();
+                section_title(ui, tr("Output devices"));
+                let mut devs: Vec<&DeviceInfo> =
+                    snap.devices.iter().filter(|d| d.flow == DeviceFlow::Render).collect();
                 devs.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
                 for d in devs {
                     device_row(ui, d, snap, eng);
@@ -73,8 +85,9 @@ pub fn show(ui: &mut Ui, st: &mut UiState, snap: &Snapshot, eng: &EngineHandle) 
             ui.add_space(6.0);
 
             panel(ui, |ui| {
-                section_title(ui, "Input devices");
-                let mut devs: Vec<&DeviceInfo> = snap.devices.iter().filter(|d| d.flow == DeviceFlow::Capture).collect();
+                section_title(ui, tr("Input devices"));
+                let mut devs: Vec<&DeviceInfo> =
+                    snap.devices.iter().filter(|d| d.flow == DeviceFlow::Capture).collect();
                 devs.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
                 for d in devs {
                     device_row(ui, d, snap, eng);
@@ -90,13 +103,13 @@ fn session_row(ui: &mut Ui, s: &SessionInfo, eng: &EngineHandle) {
     let Some(exe) = &s.exe else { return };
     ui.horizontal(|ui| {
         cell(ui, 10.0, |ui| {
-            dot(ui, if s.is_active { OK } else { FAINT });
+            dot(ui, if s.is_active { c_ok() } else { c_faint() });
         });
         cell(ui, 140.0, |ui| {
-            ui.add(egui::Label::new(RichText::new(&s.name).strong().size(13.0).color(TEXT)).truncate());
+            ui.add(egui::Label::new(RichText::new(&s.name).strong().size(13.0).color(c_text())).truncate());
         });
         cell(ui, 250.0, |ui| {
-            ui.add(egui::Label::new(RichText::new(short_path(exe)).size(11.0).color(FAINT)).truncate())
+            ui.add(egui::Label::new(RichText::new(short_path(exe)).size(11.0).color(c_faint())).truncate())
                 .on_hover_text(exe);
         });
         cell(ui, 175.0, |ui| {
@@ -115,13 +128,15 @@ fn session_row(ui: &mut Ui, s: &SessionInfo, eng: &EngineHandle) {
             }
         });
         cell(ui, 44.0, |ui| {
-            ui.label(RichText::new(pct(s.volume)).monospace().strong().color(TEXT));
+            ui.label(RichText::new(pct(s.volume)).monospace().strong().color(c_text()));
         });
         cell(ui, 58.0, |ui| {
-            let label = if s.mute { "Unmute" } else { "Mute" };
-            let btn = egui::Button::new(RichText::new(label).size(11.5).color(if s.mute { DANGER } else { TEXT }))
-                .fill(if s.mute { DANGER.gamma_multiply(0.18) } else { SURFACE_2 })
-                .corner_radius(egui::CornerRadius::same(5));
+            let label = if s.mute { tr("Unmute") } else { tr("Mute") };
+            let btn = egui::Button::new(
+                RichText::new(label).size(11.5).color(if s.mute { c_danger() } else { c_text() }),
+            )
+            .fill(if s.mute { c_danger().gamma_multiply(0.18) } else { c_surface2() })
+            .corner_radius(egui::CornerRadius::same(5));
             if ui.add(btn).clicked() {
                 let _ = eng.tx_cmd.send(EngineCmd::SetSessionMute {
                     path: exe.clone(),
@@ -132,11 +147,11 @@ fn session_row(ui: &mut Ui, s: &SessionInfo, eng: &EngineHandle) {
         cell(ui, 90.0, |ui| {
             let peak = s.peak.clamp(0.0, 1.0);
             let color = if s.mute {
-                MUTED
+                c_muted()
             } else if peak > 0.85 {
-                DANGER
+                c_danger()
             } else {
-                FADER
+                c_fader()
             };
             meter_bar(ui, 80.0, peak, color, 6.0);
         });
@@ -147,15 +162,15 @@ fn session_row(ui: &mut Ui, s: &SessionInfo, eng: &EngineHandle) {
 fn device_row(ui: &mut Ui, d: &DeviceInfo, snap: &Snapshot, eng: &EngineHandle) {
     ui.horizontal(|ui| {
         cell(ui, 240.0, |ui| {
-            ui.add(egui::Label::new(RichText::new(&d.name).strong().size(13.0).color(TEXT)).truncate())
+            ui.add(egui::Label::new(RichText::new(&d.name).strong().size(13.0).color(c_text())).truncate())
                 .on_hover_text(&d.id);
         });
         cell(ui, 120.0, |ui| {
             if d.is_default {
-                status(ui, "DEFAULT", OK);
+                status(ui, "DEFAULT", c_ok());
             }
             if d.is_default_comms {
-                status(ui, "COMMS", INFO);
+                status(ui, "COMMS", c_info());
             }
         });
         cell(ui, 175.0, |ui| {
@@ -174,13 +189,15 @@ fn device_row(ui: &mut Ui, d: &DeviceInfo, snap: &Snapshot, eng: &EngineHandle) 
             }
         });
         cell(ui, 44.0, |ui| {
-            ui.label(RichText::new(pct(d.volume)).monospace().strong().color(TEXT));
+            ui.label(RichText::new(pct(d.volume)).monospace().strong().color(c_text()));
         });
         cell(ui, 58.0, |ui| {
-            let label = if d.mute { "Unmute" } else { "Mute" };
-            let btn = egui::Button::new(RichText::new(label).size(11.5).color(if d.mute { DANGER } else { TEXT }))
-                .fill(if d.mute { DANGER.gamma_multiply(0.18) } else { SURFACE_2 })
-                .corner_radius(egui::CornerRadius::same(5));
+            let label = if d.mute { tr("Unmute") } else { tr("Mute") };
+            let btn = egui::Button::new(
+                RichText::new(label).size(11.5).color(if d.mute { c_danger() } else { c_text() }),
+            )
+            .fill(if d.mute { c_danger().gamma_multiply(0.18) } else { c_surface2() })
+            .corner_radius(egui::CornerRadius::same(5));
             if ui.add(btn).clicked() {
                 let _ = eng.tx_cmd.send(EngineCmd::SetDeviceMute {
                     id: d.id.clone(),
@@ -191,11 +208,11 @@ fn device_row(ui: &mut Ui, d: &DeviceInfo, snap: &Snapshot, eng: &EngineHandle) 
         cell(ui, 90.0, |ui| {
             let peak = d.peak.clamp(0.0, 1.0);
             let color = if d.mute {
-                MUTED
+                c_muted()
             } else if peak > 0.85 {
-                DANGER
+                c_danger()
             } else {
-                FADER
+                c_fader()
             };
             meter_bar(ui, 80.0, peak, color, 6.0);
         });
@@ -205,7 +222,7 @@ fn device_row(ui: &mut Ui, d: &DeviceInfo, snap: &Snapshot, eng: &EngineHandle) 
         };
         if !is_default {
             cell(ui, 92.0, |ui| {
-                if ghost_button(ui, "Set default").clicked() {
+                if ghost_button(ui, tr("Set default")).clicked() {
                     let _ = eng.tx_cmd.send(EngineCmd::SetDefaultDevice {
                         flow: d.flow,
                         id: d.id.clone(),

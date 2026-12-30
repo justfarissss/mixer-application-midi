@@ -1,265 +1,418 @@
 # Mixer Application MIDI (MAM)
 
-**Dibuat oleh F4R1S** ([github.com/justfarissss](https://github.com/justfarissss))
-· Repo: [github.com/justfarissss/mixer-application-midi](https://github.com/justfarissss/mixer-application-midi)
-· Reimplementasi native **Rust** dari MIDI Mixer v2.7.3 (Electron + Vue + .NET Core)
-· Kontribusi AI: **OpenCode** (AI coding agent)
+**Created by F4R1S** · [github.com/justfarissss](https://github.com/justfarissss)
+· Repository: [github.com/justfarissss/mixer-application-midi](https://github.com/justfarissss/mixer-application-midi)
+· **AI contribution: OpenCode (AI coding agent)**
+· License: MIT
 
-Mixer Application MIDI (MAM) adalah aplikasi kecil untuk mengontrol volume aplikasi &
-perangkat audio Windows dengan controller MIDI apa pun. Aplikasi ini di-reverse engineer dari
-MIDI Mixer 2.7.3 lalu dibangun ulang sepenuhnya dalam Rust (egui + WASAPI + midir), tanpa
-Electron, tanpa helper .NET, tanpa auto-update, dan tanpa telemetry.
+> A lightweight, native **Rust** reimplementation of **MIDI Mixer 2.7.3**
+> (originally by Jack Williams, [midi-mixer.com](https://www.midi-mixer.com)).
+> MAM controls the volume of Windows applications and audio devices with **any**
+> MIDI controller. It was reverse engineered from the original Electron + Vue + .NET
+> Core application and rebuilt from scratch with Rust, egui, WASAPI and midir.
 
-- **Tanpa auto-update** – tidak ada updater dan tidak ada koneksi ke server rilis MIDI Mixer asli.
-  Update hanya terjadi saat kamu mengganti file `.exe`-nya sendiri.
-- **Tanpa telemetry / jaringan** – tidak ada Sentry, Google Analytics, Firebase login, share link,
-  atau widget changelog. Aplikasi tidak membuka koneksi jaringan sama sekali.
-- **Kompatibel dengan data MIDI Mixer** – membaca & menulis
-  `%APPDATA%\midi-mixer-app\user-settings.json` dan `profiles\<id>\spec.json` yang sama.
+The name says what it is: **M**ixer **A**pplication **MIDI — MAM**. There are no
+brand-specific device presets: any MIDI controller can be used by creating controls
+(fader, button, indicator) yourself, with MIDI learn.
 
-## Plus & minus dibanding MIDI Mixer 2.7.3 (Electron)
+---
 
-| | MIDI Mixer 2.7.3 (Electron) | Mixer Application MIDI (MAM) |
+## What is Mixer Application MIDI?
+
+MIDI Mixer (the original) lets you control per-application volume on Windows with a
+MIDI controller (faders, knobs, pads, motorised faders, LED rings…). MAM does the same
+thing as a single small native executable:
+
+- **MIDI in → volume / mute / actions** for any running Windows audio session
+  (Chrome, Discord, Spotify, games, …) or any playback / recording device.
+- **Groups**: map a fader to a group, assign the group to one or many applications,
+  an audio device, or to the app currently in focus.
+- **Controller presets**: each profile is the preset of one MIDI controller, saved
+  on its own, loaded automatically when the controller is connected.
+- **Multiple controllers at once**: extra MIDI inputs per profile and several
+  profiles loaded at the same time.
+- **Unlimited mapping**: MIDI learn fills in CC / note / channel from your
+  controller; you decide what each control does.
+
+### Where it came from (reverse engineering)
+
+The original application (v2.7.3) was analysed as follows (full evidence in
+[`docs/REVERSE_ENGINEERING.md`](docs/REVERSE_ENGINEERING.md)):
+
+| Original component | Reverse engineering finding | In MAM |
 |---|---|---|
-| Ukuran terpasang | 319,5 MB (79 file) + data user | **7,25 MB (1 file `.exe`)** |
-| Proses | 6 × `MIDI Mixer.exe` + `MIDI Mixer Core.exe` | 1 × `mam.exe` |
-| RAM (working set) | ± 536 MB (Electron ± 454 MB + Core ± 82 MB) | **± 74 MB** di tray, **± 81–89 MB** dengan UI terbuka |
-| CPU rata-rata | Core terus-menerus polling & menulis log ("Foreground checking for session…") | **± 2,8–3,3 %** satu core di tray, **± 15 %** UI Profiles/Control (30 fps), **± 21 %** Live mixer (60 fps) |
-| Update | Otomatis dari server asli (`app-update.yml`, Spaces `midi-mixer-storage`) | **Manual saja** — tidak ada updater |
-| Privasi | Sentry, Firebase Auth, Google Analytics, Headway, share link | **Tidak ada koneksi jaringan sama sekali** |
-| Preset | 14 preset bawaan per merk controller | **Tidak ada preset merk** — semua profil buatanmu sendiri, universal |
-| Multi controller | 1 profil per device; device bisa beberapa | **Ya** – beberapa profil aktif sekaligus + beberapa *extra MIDI input* dalam satu profil |
-| Plugin Node.js | Ada | **Tidak didukung** |
-| UI | Electron/Vue | egui native, ringkas ala MIDI Mixer (ungu gelap + aksen kuning), icon & nama baru MAM |
+| `MIDI Mixer.exe` (Electron 16.0.5) | `midi-mixer-app` package, main process compiled to V8 bytecode (`background.compiled.jsc` via bytenode), Vue 2 renderer | Rebuilt 100% in Rust (egui + own engine) |
+| `app.asar` (35 MB) | ASAR pickle header, `data_start = align4(16 + header_size)`; contained 14 device presets, fonts, Firebase, electron-updater, Sentry | No bundled presets; all profiles are yours |
+| `MIDI Mixer Core.exe` (69.9 MB) | .NET Core 3.1.29 single-file bundle; bundle manifest at `0x042A96FE`; `MIDI Mixer Core.dll` (523,776 bytes, 116 types, 791 methods) | Replaced by direct WASAPI calls (`windows` crate) |
+| `MIDI Mixer Core.dll` | `UpdateGeneric`, `UpdateSession`, `UpdateDevice`, `UpdateFocus`, `SetDefaultAudioDevice`, `CycleDefaultAudioDevice`, `Action_MediaPlay/Stop/Next/Previous/RunStoreApp`, … | Mapped to `audio.rs`, `actions.rs`, `engine.rs` |
+| `rust-keys.exe` | "Jack's Input Simulator" (`SendInput` / `MapVirtualKeyW`) for key-combination buttons | `actions::send_key_combination` |
+| `electron-updater` | `app-update.yml` (Spaces provider, `midi-mixer-storage`, `fra1`) | Replaced by GitHub Releases auto-update |
+| Sentry / Firebase Auth / Google Analytics / Headway | Endpoints in the bundle | Removed – no telemetry |
 
-Kelebihan singkat: jauh lebih kecil, hemat RAM/CPU, tanpa update/telemetry paksa, universal untuk
-semua MIDI controller, auto-start langsung ke tray, assignment Discord/Roblox/WebView2 mengikuti
-update aplikasi, meter & OSD 60 fps.
-Kekurangan singkat: plugin Node.js tidak ada, akun/MIDI Mixer Plus/share link tidak ada,
-tampilan egui tidak 100 % pixel-identik dengan Electron, hanya Windows 10/11 x64.
+Behaviour replicated exactly and verified by injecting MIDI into the original app:
 
-## Fitur
+- **Volume curve**: `volume = fader_fraction ^ curve` (`curve = logarithmicCurve`,
+  default 3, range 2–10, or 1 when disabled). CC 32 = 110 → `0.64978 = (110/127)^3`.
+- **MIDI message names**: `cc`, `noteon`, `noteoff`, `poly aftertouch`, `program`,
+  `channel aftertouch`, `pitch`, `position`, `mtc`, `select`, `clock`, `start`,
+  `continue`, `stop`, `activesense`, `reset`; channel stored 0-based (1–16 in UI).
+- **Control types**: `input-fader`, `input-button`, `output` (indicator) with
+  `minValue`, `maxValue`, `pushValue`, `velocitySensitive`, `automaticIndicator`,
+  `delta` (infinite rotary: `up`, `down`, `steps`, `upDirection`, `downDirection`).
+- **Group roles**: `faders`, `indicators`, `meters`, `mute`, `muteIndicators`,
+  `assign`, `assignIndicators`, `run`, `runIndicators`.
+- **Assignments**: `{type:"session", paths:[...]}`, `{type:"device", id:"{0.0.0...}.{guid}"}`,
+  `{type:"focus"}`.
+- **Button actions**: Media Play / Pause / Stop / Next / Previous (same virtual keys:
+  `0xB3`, `0xB2`, `0xB0`, `0xB1`), Run file, Set default output/input device,
+  Send key combination.
+- **Indicators**: output value = `minValue + fraction × (maxValue − minValue)`
+  (default 0–127); automatic indicator LED = 127 on / 0 off; LED heartbeat
+  (`updateHeartbeat`): LEDs refreshed every 150 ms and SysEx `F0 00 00 F7` every 5 s.
+- **Config files**: the same `%APPDATA%\midi-mixer-app\user-settings.json` and
+  `profiles\<id>\spec.json` as MIDI Mixer 2.7.3 (unknown keys preserved).
 
-- **Icon & identitas baru**: Mixer Application MIDI (MAM) — icon fader 3 warna (kuning/putih/hijau)
-  di `assets/icon.png`, dibundel juga sebagai `assets/icon.ico` (resource Windows exe) dan
-  ditampilkan sebagai icon window, tray, dan logo sidebar.
-- **Controller preset (per MIDI controller)** – setiap profil adalah preset untuk satu controller:
-  pilih MIDI input-nya, atur kontrol & grup, dan profil tersimpan otomatis secara mandiri.
-  Profil bernama generik "New profile" otomatis diberi nama sesuai controller (mis. `SMC-PAD`),
-  dan profil otomatis aktif saat controller-nya tersambung
-  (*Settings → MIDI → Auto-load controller presets when connected*, default aktif).
-- **Banyak MIDI controller sekaligus**
-  - *Extra MIDI inputs*: satu profil bisa mendengarkan lebih dari satu port MIDI (`+ Extra input`
-    di header profil, disimpan sebagai field `extraInputs` di `spec.json`).
-  - Beberapa profil bisa aktif bersamaan (masing-masing terikat ke controller-nya sendiri),
-    jadi 2+ controller bisa dipakai bersamaan.
-- **Fader & tombol universal** – tidak ada daftar preset merk; buat control sendiri:
-  Fader, Button, Indicator; command `cc`, `noteon`, `noteoff`, `poly aftertouch`, `program`,
-  `channel aftertouch`, `pitch`, `position`, `mtc`, `select`, `clock`, `start`, `continue`,
-  `stop`, `activesense`, `reset`; channel 1–16; nomor control 0–127.
-- **MIDI learn** – tombol *Learn* (di halaman Control) dan *Learn up/down* untuk infinite rotary
-  mengisi command/channel/nomor otomatis dari controller.
-- **Kurva volume logaritmik** – `volume = fraksi ^ curve`, `curve = logarithmicCurve`
-  (default 3, rentang 2–10) atau `1` bila dimatikan. Sama persis dengan MIDI Mixer asli
-  (CC 32 = 110 → volume `0.64978`).
-- **Grup** – volume, indikator volume, peak meter, mute, mute LED, assign, assign LED, run,
-  run LED. Assignment ke aplikasi (banyak path sekaligus), device audio (output/input),
-  atau *Focus* (aplikasi yang sedang aktif).
-- **Path following** – assignment otomatis di-bind ulang ke path `.exe` baru setelah update
-  Discord / Discord Canary / Roblox / Edge WebView2 / dll. (bisa dimatikan di Settings).
-- **Tombol aksi** – Media Play/Pause/Stop/Next/Previous, Run file, Set default output/input
-  device, Send key combination.
-- **Live mixer** – kontrol langsung semua session audio & endpoint (volume, mute, peak meter
-  60 fps, set default device).
-- **OSD** – overlay transparan click-through di sudut layar dengan fade-in/out halus,
-  nama monitor asli (EDID, mis. `VG249QM5A`, `DELL U2412M`, `24G2W1G5`), posisi & monitor
-  bisa dipilih di Settings.
-- **System tray & auto-start** – klik X = sembunyi ke tray; aplikasi mendaftarkan dirinya di
-  `HKCU\…\Run` sebagai `Mixer Application MIDI` dengan argumen `--minimised` (menggantikan entri
-  `MIDI Mixer` / `MIDI Mixer RS` lama) sehingga setelah Windows boot langsung jalan di system tray.
-- **Single instance** – menjalankan `.exe` lagi akan memunculkan jendela yang sudah ada.
-- **Auto reconnect** – controller USB/Bluetooth yang terputus lalu tersambung lagi akan
-  otomatis di-load kembali.
+---
 
-### Halaman UI
+## Features
 
-1. **Profiles** – dropdown profil di atas (bukan daftar panjang), lalu editor profil:
-   - *Assignments* – assignment per grup ditampilkan **collapsible** (klik nama grup untuk
-     buka/tutup; tombol *Expand all* / *Collapse all*), jadi halaman tidak panjang ke bawah.
-     Duplikat digabung: satu baris per aplikasi/device (`DiscordCanary.exe · 9 paths`), nama
-     targets di header grup di-dedupe.
-   - *Groups* – pemetaan control ke tiap peran grup dalam baris ringkas
-     (Volume, Volume LEDs, Peak meters, Mute, Mute LEDs, Assign, Assign LEDs, Run, Run LEDs).
-2. **Control** – semua setting MIDI controller dalam satu tempat:
-   - tabel semua control di profil: **Name · Type · MIDI (mis. `CC · 32 · Ch 1`, `NoteOn · 60 · Ch 10`, `Pitch · Ch 9`) · last value · Used by · Learn**;
-   - `Used by` menunjukkan ke mana control dipakai: `BROWSER · Volume`, `BROWSER · Mute`, `Action · Media: Play`, atau `Unassigned`;
-   - klik baris → editor control lengkap (nama, tipe, command, channel, nomor, learn, infinite rotary/delta, push value, velocity sensitive, automatic indicator, min/max, test output, delete);
-   - untuk tombol: pilihan aksi (*Media: Play/Pause/Stop/Next/Previous*, *Run file*, *Set default output/input device*, *Send key combination*) + konfigurasinya, termasuk Pause/Play;
-   - MIDI monitor (log pesan MIDI masuk/keluar) di bawahnya.
-3. **Live mixer** – kontrol semua aplikasi & device audio (baris ringkas + meter 60 fps) + MIDI monitor.
-4. **Settings** – kurva volume, OSD, MIDI (auto-load, passthru), startup, info update & privasi, log.
-5. **About** – identitas, kredit, plus/minus, data & diagnostik.
+### Audio control (WASAPI, in-process)
 
-## Hasil reverse engineering
+- Per-application volume & mute for every Windows audio session, including apps
+  running on non-default render endpoints.
+- Playback/recording device volume & mute, peak meters, "set as default device".
+- Focus mode: control the app that is currently in the foreground.
 
-Detail bukti & perintah lengkap ada di
-[`docs/REVERSE_ENGINEERING.md`](docs/REVERSE_ENGINEERING.md).
+### MIDI (midir / WinMM)
 
-| Bagian asli | Temuan | Di Mixer Application MIDI |
-|---|---|---|
-| `MIDI Mixer.exe` (Electron 16.0.5, v2.7.3) | Paket `midi-mixer-app`; main process = V8 bytecode `background.compiled.jsc` (bytenode); renderer Vue 2 `js/index.2dc47fe2.js` | Diganti 100% Rust (egui + engine) |
-| `app.asar` (35 MB) | ASAR pickle header 16 byte, `data_start = align4(16 + header_size)` = 330676; berisi 14 preset, font, Firebase/electron-updater/Sentry | **Preset tidak dibundel** – semua profil buatan user |
-| `MIDI Mixer Core.exe` (69,9 MB) | Bundle single-file .NET Core 3.1.29; manifest bundle di `0x042A96FE` (155 file); `MIDI Mixer Core.dll` (523.776 byte) | Diganti WASAPI langsung (`windows` crate) |
-| `MIDI Mixer Core.dll` | 116 type / 791 method. Perintah: `ListenToAudioDevices`, `GetSessionList`, `GetDeviceList`, `GetDefaultDeviceList`, `GetSessionInFocus`, `UpdateGeneric`, `UpdateSession`, `UpdateDevice`, `UpdateFocus`, `SetDefaultAudioDevice`, `CycleDefaultAudioDevice`, `Action_MediaPlay/Stop/Next/Previous/RunStoreApp`, `MidiDevicesChanged`, `Log`, `BulkUpdate`, `UpdateSessionMeter`, `UpdateDeviceMeter` | Dipetakan ke `audio.rs`, `actions.rs`, `engine.rs` |
-| `rust-keys.exe` (630 KB) | "Jack's Input Simulator" (Rust + clap + `SendInput`/`MapVirtualKeyW`) | Diganti `actions::send_key_combination` (`SendInput`) |
-| `electron-updater` | `app-update.yml`: provider `spaces`, `midi-mixer-storage`, region `fra1` | **Dihapus total** |
-| Sentry / Firebase Auth / Google Analytics / Headway | Endpoint di bundle (`midi-mixer-prod`, `versatile-now-310610`, `www.google-analytics.com`, `cdn.headwayapp.co`) | **Dihapus total** |
+- Any MIDI input/output device; several inputs per profile (`+ Extra input`,
+  stored as `extraInputs` in the profile JSON) and several profiles active at once.
+- Faders (absolute or infinite rotary/relative), buttons (push value, velocity
+  sensitive, automatic indicator), indicators/LEDs (min/max range, automatic
+  indicator, test value), peak meter indicators.
+- MIDI learn for command/channel/number and for rotary up/down values.
+- MIDI passthru to another output port.
+- Auto reconnect: a USB/Bluetooth controller that disconnects and comes back is
+  re-opened automatically; profiles whose controller is connected are auto-loaded.
 
-Perilaku yang direplikasi persis dan diuji dengan meng-inject MIDI ke aplikasi asli:
+### Controller presets
 
-- CC 32 = 111 → `UpdateGeneric {"volume":0.8740157480314961,"curve":3,"sessionPaths":[…]}` →
-  volume session `0.6676637 = (111/127)^3`; CC 32 = 110 → `0.6497808`.
-- Tombol mute → `UpdateGeneric {"mute":true,"sessionPaths":[…]}`, release tidak mengirim apa-apa,
-  tekan lagi → `{"mute":false,…}`.
-- Indikator LED → output MIDI `[176,40,110]` (= fraksi × (max − min)); automatic indicator → `[176,0,127]`
-  saat mute, `[176,0,0]` saat tidak.
-- Heartbeat (`updateHeartbeat`): nilai indikator dikirim ulang tiap 150 ms + SysEx `F0 00 00 F7`
-  tiap 5 detik.
-- Media key: `keybd_event(0xB3)` Play/Pause, `0xB2` Stop, `0xB0` Next, `0xB1` Previous.
+- Every profile is a preset for its MIDI controller (`input` + optional extra
+  inputs). Profiles are stored independently in
+  `%APPDATA%\midi-mixer-app\profiles\<id>\spec.json`.
+- A new profile is named after its controller (`MIDIIN2 (SMC-PAD)` → `SMC-PAD`).
+- *Auto-load controller presets when connected* (default on): plug in the
+  controller and its profile is loaded; plug in two and both work together.
+- Unloading a profile is remembered (it is not auto-loaded again until you load it).
 
-## Cara build
+### User interface (egui / eframe)
 
-Prasyarat: Rust stable (target `x86_64-pc-windows-msvc`) + Visual Studio Build Tools (linker MSVC
-dan `rc.exe` Windows SDK untuk resource icon/versi).
+- **Profiles** – profile dropdown, input/output/extra-input selection, collapsible
+  assignments per group (duplicates merged into one row, e.g. `DiscordCanary.exe · 9 paths`),
+  and the group role mapping.
+- **Control** – every MIDI control of the profile in one table:
+  name, type, MIDI command/channel/number, last value, where it is used
+  (group role or button action) and MIDI learn. Click a row to edit the control,
+  its delta/rotary options, indicator range or the button action (Media Play/Pause/…,
+  Run file, default device, key combination). MIDI monitor at the bottom.
+- **Live mixer** – all applications and output/input devices with volume sliders,
+  mute, 60 fps peak meters and default-device buttons.
+- **Settings** – appearance (dark / light theme, language), volume curve, OSD,
+  MIDI auto-load & passthru, startup, updates and log viewer.
+- **About** – identity, credits, plus/minus, data paths and diagnostics.
+- **OSD** overlay: transparent, click-through, smooth fade/slide animation and a
+  smoothed volume bar, shown on volume/mute changes; real monitor names from EDID
+  (`VG249QM5A`, `DELL U2412M`, `24G2W1G5`, …).
+- **System tray**: close button hides to tray; tray menu *Open Mixer Application MIDI*,
+  *Restart*, *Quit*; `--minimised` starts hidden.
+- **Dark theme** (default) and **light theme** modelled after the original MIDI Mixer
+  (martinique purple sidebar, near-white content area).
+- **Languages**: English (default) and Bahasa Indonesia, selectable in
+  Settings → Appearance. Every UI string goes through `src/i18n.rs`.
+- Single instance; auto-start with Windows via `HKCU\…\Run` value
+  `Mixer Application MIDI` = `"<exe>" --minimised` (the old `MIDI Mixer` /
+  `MIDI Mixer RS` entries are removed automatically).
+
+### Updates — online from GitHub Releases, always on
+
+- At startup MAM asks
+  `https://api.github.com/repos/justfarissss/mixer-application-midi/releases/latest`.
+  If a newer release exists, it is downloaded, verified (SHA-256 digest from the
+  GitHub API when available), installed and started **silently** – no prompt, no click.
+  After a Windows boot the app is already updated and running in the tray.
+- While the app is running, the check repeats every 30 minutes; when an update is
+  available a banner shows **Update now** / **Later** with the download progress.
+- The updater **cannot be disabled** from the UI (online update is part of the product).
+- The only network traffic MAM makes is to GitHub Releases for updates. No telemetry,
+  no analytics, no crash reporting, no account.
+
+---
+
+## Installation
+
+### Option A – download the release (recommended)
+
+1. Download **`MAM.exe`** from
+   [GitHub Releases](https://github.com/justfarissss/mixer-application-midi/releases/latest).
+2. Put it anywhere, e.g. `%LOCALAPPDATA%\Programs\mixer-application-midi\MAM.exe`,
+   and run it. Or run the helper script from the repository:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File .\install.ps1
+   ```
+   (copies the exe to `%LOCALAPPDATA%\Programs\mixer-application-midi\mam.exe`
+   and creates a Start Menu shortcut).
+3. On first start MAM reads your existing MIDI Mixer configuration from
+   `%APPDATA%\midi-mixer-app` (if any) and registers its auto-start entry.
+4. Because the default is to start minimised, the window may open in the system tray:
+   click the tray icon (or run `MAM.exe` again) to show it.
+
+### Option B – build from source
+
+Requirements: Rust stable (`x86_64-pc-windows-msvc`) and Visual Studio Build Tools
+(MSVC linker + Windows SDK `rc.exe` for the icon/version resources).
 
 ```powershell
-cd mixer-application-midi   # atau folder midi-mixer-rs
+cd midi-mixer-rs
 cargo build --release
-# hasil: target\release\mam.exe
-# icon:  cargo run --release --example make_icon  (menulis assets/icon.png + assets/icon.ico)
+# -> target\release\mam.exe
 ```
 
-Test:
+Tests and self-test:
 
 ```powershell
 cargo test
 .\target\release\mam.exe --selftest
 ```
 
-## Cara pakai / install
+### Moving from the original MIDI Mixer
 
-1. Tutup MIDI Mixer asli kalau masih jalan (tray → Quit).
-2. Jalankan `dist\MAM.exe`, atau install dengan:
+1. Quit MIDI Mixer (tray → Quit).
+2. Start `MAM.exe`. Your existing profile, groups, assignments, button actions and
+   active MIDI device are read from `%APPDATA%\midi-mixer-app` as-is.
+3. MAM automatically replaces the old `MIDI Mixer` auto-start entry with its own
+   (`Mixer Application MIDI`, started with `--minimised`).
+4. Uninstall the original MIDI Mixer if you no longer need it.
 
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File .\install.ps1
-   ```
+To remove MAM again: `uninstall.ps1` (removes the installed folder, the Start Menu
+shortcut and the Run entry; the config folder is kept).
 
-   Script ini menyalin exe ke `%LOCALAPPDATA%\Programs\mixer-application-midi\mam.exe` dan membuat
-   shortcut Start Menu (tidak menyentuh aplikasi MIDI Mixer asli).
-3. Saat pertama jalan, aplikasi langsung memakai profil & assignment dari
-   `%APPDATA%\midi-mixer-app`, dan mendaftarkan dirinya sebagai auto-start
-   (`Mixer Application MIDI`, `--minimised`), menggantikan entri `MIDI Mixer` / `MIDI Mixer RS`
-   lama. Setelah boot, aplikasi sudah aktif di tray.
-4. Karena `startMinimised` aktif, jendela tersembunyi di tray — klik ikon tray atau jalankan exe
-   lagi untuk membukanya.
-5. Untuk controller baru: **+ New profile** → pilih *Input* (controller-nya) → halaman **Control**
-   tambah Fader/Button/Indicator → *Learn* → halaman **Profiles → Groups** petakan control →
-   **Assignments** pilih aplikasi/device → **Load profile**. Profil tersimpan otomatis sebagai
-   preset controller tersebut.
+---
 
-`uninstall.ps1` menghapus salinan terinstall, shortcut, dan Run key `Mixer Application MIDI`
-(konfigurasi di `%APPDATA%\midi-mixer-app` tetap disimpan).
+## How to use
 
-## Update manual
+### 1. First profile
 
-Tidak ada mekanisme update otomatis:
+1. Open **Profiles** → **+ New profile**.
+2. Choose your controller as **Input** (e.g. `MIDIIN2 (SMC-PAD)`), optionally an
+   **Output** for LEDs, and optionally **+ Extra input** for a second controller.
+   The profile is named after the controller (e.g. `SMC-PAD`).
+3. Press **Load profile** (it turns green / `LOADED`). Loading is remembered and the
+   profile is auto-loaded whenever the controller is connected.
 
-1. Build versi baru (`cargo build --release`) atau ambil `mam.exe` baru.
-2. Tutup aplikasi (tray → Quit), ganti file `mam.exe`.
-3. Jalankan lagi — konfigurasi tidak hilang.
+### 2. Add controls
 
-## Kredit
+1. Open **Control** → **+ Fader**, **+ Button** or **+ Indicator**.
+2. Click the row, then press **Learn control** while moving the fader / pressing the
+   pad on your controller. The MIDI command, channel and number are filled in.
+3. Optional per type:
+   - *Fader*: infinite rotary (relative encoder) with up/down values and steps,
+     direction inversion.
+   - *Button*: push value, velocity sensitive, automatic indicator.
+   - *Indicator*: min/max output value, test value, send test value.
+   - *Button action*: Media Play/Pause/Stop/Next/Previous, Run file,
+     Set default output/input device, Send key combination.
 
-- **Pencipta Mixer Application MIDI (MAM)**: F4R1S — [github.com/justfarissss](https://github.com/justfarissss)
-- **Kontribusi AI / pasangan coding**: OpenCode (AI coding agent)
-- **Software asli yang di-reverse engineer**: MIDI Mixer v2.7.3 oleh Jack Williams
-  ([midi-mixer.com](https://www.midi-mixer.com), [github.com/midi-mixer](https://github.com/midi-mixer))
-- **Lisensi**: MIT (lihat [`LICENSE`](LICENSE))
+### 3. Group and map
 
-## Opsi command line
+1. **Profiles → Groups**: create a group (e.g. `MUSIC`) and attach controls to the
+   roles: Volume, Volume LEDs, Peak meters, Mute, Mute LEDs, Assign, Assign LEDs,
+   Run, Run LEDs.
+2. **Profiles → Assignments**: expand the group and assign it to
+   - an **application** (session) – several programs can be assigned to one group,
+   - an **audio device** (output or input) – e.g. a volume knob for your speakers,
+   - **Focus** – whatever app is currently in the foreground.
+3. Move the fader: volume/mute changes immediately, the OSD appears (if enabled) and
+   indicators follow.
+
+### 4. Multiple controllers
+
+- Either load several profiles at once (one per controller, each auto-loaded when its
+  controller is connected), or add `+ Extra input` to a single profile so two
+  controllers feed the same mapping.
+
+### 5. Themes and language
+
+- **Settings → Appearance**: choose *Dark* or *Light* (the light theme follows the
+  original MIDI Mixer look) and *English* / *Bahasa Indonesia*.
+- Saved in `user-settings.json` as `settings.theme` and `settings.language`.
+
+---
+
+## Plus / Minus
+
+### Plus (advantages)
+
+- **Tiny**: one ~7.2 MB `.exe` instead of ~320 MB installed (Electron + `app.asar`
+  + .NET Core bundle + helper exe).
+- **Light**: ~74 MB RAM in the tray, ~85–89 MB with the UI open (the Electron build
+  measured ~536 MB across 7 processes).
+- **Low CPU**: WASAPI + WinMM directly in one process (idle ~3 % of one core in the
+  tray; ~15 % with the UI at 30 fps; ~21 % on the 60 fps Live mixer).
+- **Always up to date**: silent auto-update from GitHub Releases at startup, plus
+  Update now / Later while running; cannot be turned off.
+- **No telemetry**: no crash reporter, no analytics, no account, no ads. The only
+  network access is the GitHub Releases update check/download.
+- **Data compatible**: uses the same `user-settings.json` + `profiles/<id>/spec.json`
+  as MIDI Mixer 2.7.3, so existing mappings and device configs survive the switch.
+- **Universal**: no manufacturer presets; any MIDI controller with any CC/note/channel
+  via MIDI learn; per-profile extra MIDI inputs and multiple active profiles.
+- **Quality-of-life**: controller presets auto-load on connect, auto-start into the
+  tray at Windows boot (replacing the old MIDI Mixer entry), path following for
+  Discord/Roblox/WebView2 updates, 60 fps peak meters and OSD, real monitor names,
+  dark/light theme, English/Indonesian.
+- **Open source**: full source, MIT license, GitHub Releases with the build exe.
+
+### Minus (limitations)
+
+- MIDI Mixer **Node.js plugins** (`plugin-obs`, `plugin-hue`, `plugin-discord`, …)
+  are not supported; plugin-type assignments are read but do nothing.
+- **Account / MIDI Mixer Plus / share links** are not available (online services of
+  the original app).
+- **Windows 10/11 x64 only**.
+- Rebuilt **egui UI** – follows the MIDI Mixer look (dark purple + yellow accent,
+  martinique sidebar in light mode) but is not pixel-identical to the Electron/Vue UI.
+- **No bundled device presets** – you map your controller yourself (MIDI learn makes
+  it a few clicks).
+- **OSD monitor** is stored as the Windows device name (`\\.\DISPLAY1`); an old
+  Electron numeric display id from MIDI Mixer falls back to the main display until you
+  choose a monitor in Settings.
+- **Device/app icons** are not extracted from `.exe` files; apps are shown by name and
+  colour.
+- **No English/Indonesian beyond the two** languages (the i18n table in
+  `src/i18n.rs` is easy to extend).
+
+### How it differs from other tools
+
+- Compared with the **original MIDI Mixer 2.7.3**: same job, same config format, but
+  1/40 of the size, 1/7 of the memory, no Electron/.NET, no manufacturer presets, no
+  telemetry, automatic updates from GitHub, multi-controller support and a modern
+  native UI with theming and localisation.
+- Compared with general virtual-mixer suites (e.g. Voicemeeter): MAM is not an audio
+  routing mixer. It controls the Windows volume of existing applications and devices
+  with MIDI controllers, exactly like MIDI Mixer – no virtual audio devices, no
+  routing, no drivers to install.
+
+---
+
+## Command line
 
 ```
 mam.exe [--minimised]
-  --minimised        mulai tersembunyi di system tray
-  --dump-config      cetak konfigurasi yang terbaca lalu keluar
-  --dump-audio       cetak daftar session & device audio lalu keluar
-  --dump-midi        cetak daftar port MIDI lalu keluar
-  --dump-monitors    cetak daftar monitor (dengan nama EDID asli) lalu keluar
-  --selftest         uji kontrol audio (volume/mute/curve/default device) ke WASAPI asli
-  --version           cetak versi
-  --help              bantuan
+  --minimised        start hidden in the system tray
+  --dump-config      print the loaded configuration and exit
+  --dump-audio       print the current audio sessions / devices and exit
+  --dump-midi        print the available MIDI ports and exit
+  --dump-monitors    print the monitors (with real EDID names) and exit
+  --selftest         live WASAPI self-test (volume/mute/curve/default device)
+  --version           print the version
+  --help              show help
 ```
 
-(Mode CLI mencetak ke stdout — jalankan dari terminal atau redirect output-nya.)
+CLI output is printed to stdout – run from a terminal or redirect it.
 
-## Data & log
+## Data & files
 
-- Konfigurasi: `%APPDATA%\midi-mixer-app\user-settings.json`
-- Profil (controller preset): `%APPDATA%\midi-mixer-app\profiles\<id>\spec.json`
-- Log: `%APPDATA%\midi-mixer-app\logs\mam.log` (rotasi ke `mam.old.log` di atas 2 MB)
-- Tidak ada preset bawaan yang di-embed di executable — daftar Profiles hanya berisi profil
-  yang kamu buat sendiri.
+- Config: `%APPDATA%\midi-mixer-app\user-settings.json`
+- Profiles (controller presets): `%APPDATA%\midi-mixer-app\profiles\<id>\spec.json`
+- Log: `%APPDATA%\midi-mixer-app\logs\mam.log` (rotated to `mam.old.log` at 2 MB)
+- Update cache: `%LOCALAPPDATA%\MixerApplicationMIDI\update\`
+- Auto-start: `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
+  value `Mixer Application MIDI` = `"<exe>" --minimised`
 
-### Variabel lingkungan untuk development / test
+### Settings keys added by MAM
 
-- `MM_RS_CONFIG_DIR` – pakai folder konfigurasi lain (mis. untuk test tanpa menyentuh config asli).
-- `MM_RS_NO_AUTOSTART=1` – jangan ubah entri auto-start Windows saat start.
-- `MM_RS_INSTANCE_SUFFIX` – suffix nama mutex/event single-instance (instance test berdampingan).
-- `MM_RS_DEBUG_FPS=1` – tulis frame rate UI ke log.
-- `MM_RS_DEBUG_PAGE=profiles|control|live|settings|about`, `MM_RS_DEBUG_PROFILE=<id>`,
-  `MM_RS_DEBUG_TAB=assignments|groups`, `MM_RS_DEBUG_EXPAND=all`.
-- Build debug saja: `MM_RS_TEST_INPUT=<file>` – inject baris MIDI mentah
-  (`<profile_id> B0 20 6E`) untuk test end-to-end.
+| Key | Values | Meaning |
+|---|---|---|
+| `settings.theme` | `"dark"` (default) / `"light"` | UI theme |
+| `settings.language` | `"en"` (default) / `"id"` | UI language |
+| `settings.pathFollow` | `true` (default) | auto re-bind app paths after updates |
+| `settings.autoLoadControllers` | `true` (default) | auto-load a profile when its controller connects |
+| profile `extraInputs` | `["MIDIIN3 (SMC-PAD)", …]` | extra MIDI inputs of a profile |
 
-## Struktur project
+All other keys are the original MIDI Mixer keys and are preserved untouched.
+
+### Environment variables (development / tests)
+
+- `MM_RS_CONFIG_DIR` – use another config folder.
+- `MM_RS_NO_AUTOSTART=1` – do not touch the Windows Run entry.
+- `MM_RS_NO_UPDATE=1` – skip the startup GitHub update check.
+- `MM_RS_INSTANCE_SUFFIX` – suffix for the single-instance mutex/event names.
+- `MM_RS_DEBUG_FPS=1` – log UI frame rate.
+- `MM_RS_DEBUG_PAGE=profiles|control|live|settings|about`,
+  `MM_RS_DEBUG_PROFILE=<id>`, `MM_RS_DEBUG_TAB=assignments|groups`,
+  `MM_RS_DEBUG_EXPAND=all`.
+- Debug builds only: `MM_RS_TEST_INPUT=<file>` – inject raw MIDI lines
+  (`<profile_id> B0 20 6E`).
+
+## Project structure
 
 ```
 src/
-  main.rs          entry point, CLI, single instance, auto-start
-  app.rs           eframe::App: navigasi, tray, window, OSD viewport, toast
-  config.rs        model konfigurasi kompatibel MIDI Mixer + store (user-settings.json, spec.json)
-  engine.rs        engine: MIDI -> control -> grup/tombol -> audio, indicator, heartbeat,
-                    path-follow, MIDI learn, auto-load controller, snapshot untuk UI
-  audio.rs         WASAPI: session, endpoint, volume/mute/meter, IPolicyConfig (default device)
-  midi.rs          midir (multiple input per profil, output, passthru)
-  midi_msg.rs      parsing/encoding pesan MIDI & nama command
-  actions.rs       media key, key combination, run file, fokus jendela
-  autostart.rs     Run key HKCU (Mixer Application MIDI + --minimised, hapus entri lama)
-  file_dialog.rs   dialog pilih file native (IFileOpenDialog)
-  icon.rs           icon aplikasi (assets/icon.png) untuk window & tray
-  monitors.rs       daftar monitor + nama asli (QueryDisplayConfig / EDID)
-  keys.rs           mapping tombol egui <-> virtual-key Windows
-  logging.rs       logger file ringan
-  ulid.rs           generator ID format ULID (sama seperti MIDI Mixer asli)
-  selftest.rs      implementasi `--selftest`
-  ui/               halaman egui: theme, profiles, control, live, settings, about, osd
-assets/icon.png    icon 256×256 (di-embed ke executable)
-assets/icon.ico    icon multi-size untuk resource Windows (build.rs / winresource)
-examples/make_icon.rs  generator icon (SDF + anti-aliasing, PNG + ICO)
-tools/ildump.py    alat bantu disassembly IL .NET untuk menganalisis MIDI Mixer Core.dll
-docs/REVERSE_ENGINEERING.md
+  main.rs          entry point, CLI, single instance, auto-start, startup update
+  app.rs           eframe::App: navigation, tray, window, OSD viewport, update banner, toasts
+  i18n.rs          English/Indonesian translations (English strings are the keys)
+  updater.rs       GitHub Releases check/download/verify/apply (WinHTTP + sha2)
+  config.rs        MIDI Mixer compatible config model + store (user-settings.json, spec.json)
+  engine.rs        MIDI -> controls -> groups/buttons -> audio, indicators, heartbeat,
+                    path-follow, MIDI learn, controller auto-load, snapshot for the UI
+  audio.rs         WASAPI: sessions, endpoints, volume/mute/meters, IPolicyConfig
+  midi.rs          midir: multiple inputs per profile, output, passthru
+  midi_msg.rs      MIDI message parsing/encoding and command names
+  actions.rs       media keys, key combinations, run file, window focus
+  autostart.rs     HKCU Run key (Mixer Application MIDI + --minimised, legacy cleanup)
+  file_dialog.rs   native file picker (IFileOpenDialog)
+  icon.rs           embedded application icon (assets/icon.png)
+  monitors.rs       monitor list + real monitor names (QueryDisplayConfig / EDID)
+  keys.rs           egui key <-> Windows virtual-key mapping
+  logging.rs       lightweight file logger
+  ulid.rs           ULID generator (same ID format as MIDI Mixer)
+  selftest.rs      `--selftest` implementation
+  ui/               egui pages: theme (dark/light palettes), profiles, control, live,
+                    settings, about, osd
+assets/icon.png    application icon 256×256 (embedded into the executable)
+assets/icon.ico    multi-size icon for the Windows exe resource (build.rs / winresource)
+examples/make_icon.rs  icon generator (signed distance fields → PNG + ICO)
+tools/ildump.py    IL disassembler used to analyse MIDI Mixer Core.dll
+docs/REVERSE_ENGINEERING.md  full reverse engineering notes and verification evidence
 install.ps1 / uninstall.ps1
-dist/MAM.exe
+dist/MAM.exe        latest release build
 ```
 
-## Batasan / perbedaan yang diketahui
+## Releasing an update (for the maintainer)
 
-- **Plugin Node.js** MIDI Mixer (`plugin-obs`, `plugin-hue`, `plugin-discord`, dll.) tidak
-  didukung; assignment bertipe plugin tetap terbaca tetapi tidak menjalankan apa-apa.
-- **Akun / MIDI Mixer Plus / share link** tidak ada (fitur online versi asli).
-- **OSD screen** disimpan sebagai nama device Windows (`\\.\DISPLAY1`); nilai lama berupa ID
-  display Electron (mis. `1133551107`) akan fallback ke monitor utama sampai kamu memilih monitor
-  di Settings.
-- **Hanya Windows 10/11 x64**.
-- Icon aplikasi/device tidak diambil dari file `.exe`; aplikasi ditampilkan dengan nama dan warna.
+The updater reads the **latest published GitHub Release** of
+`justfarissss/mixer-application-midi`:
+
+1. Bump `version` in `Cargo.toml`.
+2. `cargo build --release`
+3. Create a GitHub release whose tag is the version (e.g. `v1.3.1`) and attach the
+   built executable as **`MAM.exe`**. GitHub's asset `digest` (sha256) is verified by
+   the app when present.
+4. Connected installations pick it up automatically: silently at the next startup,
+   or via the Update now / Later banner while running.
+
+Example:
+
+```powershell
+gh release create v1.3.1 .\target\release\mam.exe#MAM.exe --title "MAM 1.3.1" --notes "What changed…"
+```
+
+## Credits & licence
+
+- **Creator / author**: F4R1S – [github.com/justfarissss](https://github.com/justfarissss)
+- **AI contribution**: OpenCode (AI coding agent) – reverse engineering, rebuild and
+  documentation
+- **Original software reverse engineered**: MIDI Mixer 2.7.3 by Jack Williams –
+  [midi-mixer.com](https://www.midi-mixer.com), [github.com/midi-mixer](https://github.com/midi-mixer)
+- **License**: MIT – see [`LICENSE`](LICENSE). Third-party crates keep their own
+  licenses (eframe/egui, windows, midir, tray-icon, muda, image, winreg, etc.).
