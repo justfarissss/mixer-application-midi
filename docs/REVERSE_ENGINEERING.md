@@ -790,8 +790,9 @@ Tests: `ui::control::tests::midi_summary_formats`,
 [info] Start minimised: true
 ```
 
-The replaced file's SHA-256 matched the release asset digest
-`a85ed7006162ca45b936068c3dd4a5d52040351795dbbec7159b771e2dd6f30f`.
+The replaced file's SHA-256 matched the release asset digest returned by the GitHub API at the
+time of the test (the asset was re-uploaded after a help-text fix; the current digest is
+`a85ed7006162ca45b936068c3dd4a5d52040351795dbbec7159b771e2dd6f30f`).
 
 `mam.exe --check-update` on v1.3.0:
 
