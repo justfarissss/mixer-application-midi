@@ -1,4 +1,4 @@
-//! Design tokens and reusable widgets for MIDI Mixer RS.
+//! Design tokens and reusable widgets for Mixer Application MIDI (MAM).
 //!
 //! The palette follows the original MIDI Mixer identity – deep "martinique"
 //! purple surfaces with the "bright sun" yellow accent – but with restraint:
@@ -272,28 +272,28 @@ pub fn short_path(path: &str) -> String {
     format!("…\\{}\\{}", parent, file)
 }
 
-/// Draw the MIDI Mixer RS mark (three faders in a rounded square).
-pub fn logo(ui: &mut Ui) -> egui::Response {
-    let (rect, resp) = ui.allocate_exact_size(egui::vec2(26.0, 26.0), egui::Sense::hover());
-    let painter = ui.painter();
-    painter.rect_filled(rect, CornerRadius::same(6), PURPLE);
-    let faders = [
-        (rect.left() + 7.0, rect.top() + 8.0, ACCENT),
-        (rect.left() + 13.0, rect.top() + 15.0, Color32::WHITE),
-        (rect.left() + 19.0, rect.top() + 10.0, FADER),
-    ];
-    for (x, y, c) in faders {
-        painter.line_segment(
-            [egui::pos2(x, rect.top() + 5.0), egui::pos2(x, rect.bottom() - 5.0)],
-            Stroke::new(1.5, Color32::from_rgba_unmultiplied(255, 255, 255, 60)),
-        );
-        painter.rect_filled(
-            egui::Rect::from_center_size(egui::pos2(x, y), egui::vec2(5.0, 3.0)),
-            CornerRadius::same(1),
-            c,
-        );
-    }
-    resp
+/// Show the embedded application icon (assets/icon.png) at `size`×`size`.
+pub fn app_icon(ui: &mut Ui, size: f32) -> egui::Response {
+    let ctx = ui.ctx().clone();
+    let id = egui::Id::unique("mam-app-icon-texture");
+    let existing: Option<egui::TextureHandle> = ctx.data(|d| d.get_temp(id));
+    let tex = match existing {
+        Some(t) => t,
+        None => {
+            // Load outside of `data_mut` (load_texture locks the context itself).
+            let t = ctx.load_texture(
+                "mam-icon",
+                crate::icon::color_image(64),
+                egui::TextureOptions::LINEAR,
+            );
+            ctx.data_mut(|d| d.insert_temp(id, t.clone()));
+            t
+        }
+    };
+    ui.add(egui::Image::new(egui::load::SizedTexture::new(
+        tex.id(),
+        egui::vec2(size, size),
+    )))
 }
 
 /// Human readable device label for monitors in dropdowns.

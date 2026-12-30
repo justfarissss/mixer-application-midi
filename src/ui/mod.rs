@@ -1,13 +1,14 @@
 //! egui UI: theme helpers, shared state and the individual pages.
 
 pub mod about;
-pub mod buttons;
+pub mod control;
 pub mod live;
 pub mod osd;
 pub mod profiles;
 pub mod settings;
 pub mod theme;
 
+use std::collections::HashSet;
 use std::time::Instant;
 
 use crate::config::Profile;
@@ -15,7 +16,7 @@ use crate::config::Profile;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Page {
     Profiles,
-    Buttons,
+    Control,
     Live,
     Settings,
     About,
@@ -25,7 +26,6 @@ pub enum Page {
 pub enum ProfileTab {
     Assignments,
     Groups,
-    Controls,
 }
 
 pub struct EditProfile {
@@ -52,6 +52,8 @@ pub struct UiState {
     /// Control id (in the edited profile) currently capturing a key combo.
     pub capturing_key: Option<String>,
     pub confirm_delete_profile: Option<String>,
+    /// Groups whose assignment list is expanded on the Profiles page.
+    pub expanded_groups: HashSet<String>,
     pub show_midi_log: bool,
 }
 
@@ -69,6 +71,7 @@ impl Default for UiState {
             toast_seq: 0,
             capturing_key: None,
             confirm_delete_profile: None,
+            expanded_groups: HashSet::new(),
             show_midi_log: true,
         }
     }

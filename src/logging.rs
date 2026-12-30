@@ -25,15 +25,15 @@ fn state() -> &'static Mutex<LogState> {
     })
 }
 
-/// Start logging into `<dir>/midi-mixer-rs.log`. Rotates to `.old.log` when
+/// Start logging into `<dir>/mam.log`. Rotates to `mam.old.log` when
 /// the log grows over 2 MiB so it can never fill the disk.
 pub fn init(dir: &Path) -> PathBuf {
     let log_dir = dir.join("logs");
     let _ = std::fs::create_dir_all(&log_dir);
-    let path = log_dir.join("midi-mixer-rs.log");
+    let path = log_dir.join("mam.log");
     if let Ok(meta) = std::fs::metadata(&path) {
         if meta.len() > 2 * 1024 * 1024 {
-            let old = log_dir.join("midi-mixer-rs.old.log");
+            let old = log_dir.join("mam.old.log");
             let _ = std::fs::remove_file(&old);
             let _ = std::fs::rename(&path, &old);
         }

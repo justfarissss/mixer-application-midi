@@ -14,7 +14,7 @@ use crate::logging;
 use crate::monitors::{list_monitors, MonitorInfo};
 use crate::ui::{self, osd, theme, EditProfile, Page, ProfileTab, UiState};
 
-pub struct MidiMixerApp {
+pub struct MamApp {
     pub engine: EngineHandle,
     pub st: UiState,
     tray: Option<TrayIcon>,
@@ -34,7 +34,7 @@ pub struct MidiMixerApp {
     hidden: bool,
 }
 
-impl MidiMixerApp {
+impl MamApp {
     pub fn new(cc: &eframe::CreationContext<'_>, engine: EngineHandle, start_minimised: bool) -> Self {
         logging::info(&format!(
             "UI thread started (os thread id {})",
@@ -45,7 +45,7 @@ impl MidiMixerApp {
         // Optional debug overrides (useful for screenshots / tests).
         if let Ok(page) = std::env::var("MM_RS_DEBUG_PAGE") {
             st.page = match page.to_lowercase().as_str() {
-                "buttons" => Page::Buttons,
+                "control" | "buttons" => Page::Control,
                 "live" => Page::Live,
                 "settings" => Page::Settings,
                 "about" => Page::About,
@@ -60,7 +60,6 @@ impl MidiMixerApp {
         if let Ok(tab) = std::env::var("MM_RS_DEBUG_TAB") {
             st.profile_tab = match tab.to_lowercase().as_str() {
                 "groups" => ProfileTab::Groups,
-                "controls" => ProfileTab::Controls,
                 _ => ProfileTab::Assignments,
             };
         }
@@ -86,7 +85,7 @@ impl MidiMixerApp {
 
     fn setup_tray(&mut self) {
         let menu = Menu::new();
-        let open_item = MenuItem::new("Open MIDI Mixer RS", true, None);
+        let open_item = MenuItem::new("Open Mixer Application MIDI", true, None);
         let restart_item = MenuItem::new("Restart", true, None);
         let quit_item = MenuItem::new("Quit", true, None);
         let sep1 = tray_icon::menu::PredefinedMenuItem::separator();
@@ -97,7 +96,12 @@ impl MidiMixerApp {
         let icon = tray_icon::Icon::from_rgba(icon_rgba(), ICON_SIZE, ICON_SIZE).ok();
         let mut builder = TrayIconBuilder::new()
             .with_menu(Box::new(menu))
-            .with_tooltip(format!("{} v{}", APP_NAME, crate::config::APP_VERSION));
+            .with_tooltip(format!(
+                "{} ({}) v{}",
+                APP_NAME,
+                crate::config::APP_SHORT,
+                crate::config::APP_VERSION
+            ));
         if let Some(icon) = icon {
             builder = builder.with_icon(icon);
         }
@@ -286,21 +290,24 @@ impl MidiMixerApp {
     fn nav_ui(&mut self, ui: &mut egui::Ui, snap: &crate::engine::Snapshot) {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            theme::logo(ui);
+            theme::app_icon(ui, 30.0);
             ui.add_space(2.0);
-            ui.label(RichText::new("MIDI Mixer").size(18.0).strong().color(theme::TEXT));
-            ui.label(RichText::new("RS").size(12.0).strong().color(theme::ACCENT));
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = 1.0;
+                ui.label(RichText::new("Mixer Application").size(14.0).strong().color(theme::TEXT));
+                ui.label(RichText::new("MIDI · MAM").size(11.0).strong().color(theme::ACCENT));
+            });
         });
         ui.label(
             RichText::new(format!("v{} · native Rust build", crate::config::APP_VERSION))
-                .size(11.0)
+                .size(10.5)
                 .color(theme::FAINT),
         );
         ui.add_space(12.0);
 
         let items = [
             (Page::Profiles, "Profiles"),
-            (Page::Buttons, "Buttons"),
+            (Page::Control, "Control"),
             (Page::Live, "Live mixer"),
             (Page::Settings, "Settings"),
             (Page::About, "About"),
@@ -369,7 +376,7 @@ impl MidiMixerApp {
     }
 }
 
-impl eframe::App for MidiMixerApp {
+impl eframe::App for MamApp {
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
         // Transparent so the OSD viewport can draw a rounded translucent card.
         [0.0, 0.0, 0.0, 0.0]
@@ -436,6 +443,16 @@ impl eframe::App for MidiMixerApp {
         let snap = self.engine.snapshot.read().clone();
         self.sync_edit_profile(&snap);
         self.st.prune_toasts();
+        // Debug helper for screenshots: MM_RS_DEBUG_EXPAND=all expands every group.
+        if std::env::var("MM_RS_DEBUG_EXPAND").map(|v| v == "all").unwrap_or(false)
+            && self.st.expanded_groups.is_empty()
+        {
+            if let Some(ep) = &self.st.edit_profile {
+                for gid in ep.profile.groups.keys() {
+                    self.st.expanded_groups.insert(gid.clone());
+                }
+            }
+        }
 
         // Auto-select the active profile on startup (like the original UI).
         if !self.shown_once && self.st.selected_profile.is_none() {
@@ -473,7 +490,7 @@ impl eframe::App for MidiMixerApp {
                 )
                 .show(root_ui, |ui| match self.st.page {
                     Page::Profiles => ui::profiles::show(ui, &mut self.st, &snap, &self.engine),
-                    Page::Buttons => ui::buttons::show(ui, &mut self.st, &snap, &self.engine),
+                    Page::Control => ui::control::show(ui, &mut self.st, &snap, &self.engine),
                     Page::Live => ui::live::show(ui, &mut self.st, &snap, &self.engine),
                     Page::Settings => {
                         ui::settings::show(ui, &mut self.st, &snap, &self.engine, &self.monitors)
@@ -541,7 +558,7 @@ impl eframe::App for MidiMixerApp {
         if osd_active || (!self.hidden && self.st.page == Page::Live) {
             // 60 fps for the OSD and the live mixer meters (smooth, GPU-friendly).
             ctx.request_repaint_after(Duration::from_millis(16));
-        } else if live {
+        } else if live || (!self.hidden && self.st.page == Page::Control) {
             ctx.request_repaint_after(Duration::from_millis(33));
         } else {
             ctx.request_repaint_after(Duration::from_millis(100));

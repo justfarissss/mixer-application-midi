@@ -181,7 +181,7 @@ pub fn show(
                     }
                     muted_wrapped(
                         ui,
-                        "MIDI Mixer RS registers itself in HKCU\\…\\Run as “MIDI Mixer RS” with --minimised, replacing the original MIDI Mixer entry. After a Windows boot it is already running in the system tray.",
+                        "Mixer Application MIDI (MAM) registers itself in HKCU\\…\\Run as “Mixer Application MIDI” with --minimised, replacing the original MIDI Mixer entry. After a Windows boot it is already running in the system tray.",
                     );
                     ui.horizontal(|ui| {
                         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
@@ -227,7 +227,7 @@ pub fn show(
                     });
                     ui.label(
                         RichText::new(
-                            "MIDI Mixer RS has no updater, no crash reporter and no analytics. It never contacts midi-mixer.com, the original update servers, Sentry, Firebase or Google Analytics. Updates only happen when you replace the executable yourself.",
+                            "Mixer Application MIDI has no updater, no crash reporter and no analytics. It never contacts midi-mixer.com, the original update servers, Sentry, Firebase or Google Analytics. Updates only happen when you replace the executable yourself.",
                         )
                         .size(12.5)
                         .color(TEXT),

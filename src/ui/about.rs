@@ -15,15 +15,16 @@ pub fn show(ui: &mut Ui, _st: &mut UiState, snap: &Snapshot, eng: &EngineHandle)
         .show(ui, |ui| {
             panel(ui, |ui| {
                 ui.horizontal(|ui| {
-                    logo(ui);
+                    app_icon(ui, 34.0);
                     ui.label(RichText::new(APP_NAME).size(22.0).strong().color(TEXT));
+                    status(ui, crate::config::APP_SHORT, ACCENT);
                     status(ui, &format!("v{}", APP_VERSION), ACCENT);
                     status(ui, "RUST", MUTED);
                 });
                 ui.add_space(3.0);
                 ui.label(
                     RichText::new(format!(
-                        "Lightweight native Rust reimplementation of MIDI Mixer v{} – one small executable, no Electron, no .NET helper, no auto-update, no telemetry.",
+                        "Mixer Application MIDI (MAM) – lightweight native Rust reimplementation of MIDI Mixer v{}: one small executable, no Electron, no .NET helper, no auto-update, no telemetry.",
                         UPSTREAM_VERSION
                     ))
                     .size(13.0)

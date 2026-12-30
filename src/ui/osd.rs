@@ -14,7 +14,7 @@ pub const OSD_H: f32 = 84.0;
 const MARGIN: i32 = 24;
 
 pub fn viewport_id() -> egui::ViewportId {
-    egui::ViewportId::from_hash_of("midi-mixer-rs-osd")
+    egui::ViewportId::from_hash_of("mam-osd")
 }
 
 /// Compute the top-left position for the OSD window.
@@ -41,7 +41,7 @@ pub fn show(
 ) {
     let pos = osd_position(monitors, screen, position);
     let builder = egui::ViewportBuilder::default()
-        .with_title("MIDI Mixer RS OSD")
+        .with_title("Mixer Application MIDI OSD")
         .with_inner_size([OSD_W, OSD_H])
         .with_position(pos)
         .with_decorations(false)

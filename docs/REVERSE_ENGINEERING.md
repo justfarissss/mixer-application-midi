@@ -1,7 +1,7 @@
-# Reverse engineering notes: MIDI Mixer 2.7.3 → MIDI Mixer RS
+# Reverse engineering notes: MIDI Mixer 2.7.3 → Mixer Application MIDI
 
 This document records how the original MIDI Mixer installation was
-reverse-engineered and where every behaviour implemented by MIDI Mixer RS
+reverse-engineered and where every behaviour implemented by Mixer Application MIDI
 comes from. All observations were made on this machine (Windows 11 x64).
 
 ## 1. Target artifacts
@@ -278,7 +278,7 @@ Config files (`%APPDATA%\midi-mixer-app\user-settings.json` and `profiles/<id>/s
   iCON QCON Pro G2, Intech Studio PO16, Korg nanoKONTROL2, Korg nanoKONTROL Studio,
   Akai Professional Fire, Teenage Engineering OP-1, Ungodly Design Launch Pad,
   Worlde EasyControl.9).
-  *(These presets are **not** bundled in MIDI Mixer RS – see section 7.)*
+  *(These presets are **not** bundled in Mixer Application MIDI – see section 7.)*
 
 ### 4.2 Observed MIDI → Core behaviour
 
@@ -335,9 +335,9 @@ The Core log (`%APPDATA%\midi-mixer-app\logs\main.log`) was flooded with
 - Share links (`https://share.midi-mixer.com/`), downloads (`https://download.midi-mixer.com`),
   help (`https://docs.midi-mixer.com`), plugin marketplace / Node plugin host.
 
-## 5. Mapping to MIDI Mixer RS (Rust)
+## 5. Mapping to Mixer Application MIDI (Rust)
 
-| Original behaviour | MIDI Mixer RS implementation |
+| Original behaviour | Mixer Application MIDI implementation |
 |---|---|
 | Electron main process + renderer IPC | `src/app.rs` (eframe/egui) + `src/engine.rs` (engine thread) |
 | `MIDI Mixer Core.exe` WASAPI sessions | `src/audio.rs`: `IAudioSessionManager2` → `IAudioSessionEnumerator` → `IAudioSessionControl2` (PID → `QueryFullProcessImageNameW`), `ISimpleAudioVolume`, `IAudioMeterInformation` |
@@ -351,47 +351,50 @@ The Core log (`%APPDATA%\midi-mixer-app\logs\main.log`) was flooded with
 | `RunFile`, `RunStoreApp` | `src/actions.rs` `run_file`, `run_store_app` |
 | Indicators / heartbeat / SysEx | `Engine::update_indicators`, `Engine::tick` (150 ms / 5 s, `HEARTBEAT_SYSEX`) |
 | `electron-store` config + `spec.json` profiles | `src/config.rs` (same JSON schema, unknown keys preserved) |
-| `app.setLoginItemSettings` / `reg.exe ADD …Run` | `src/autostart.rs` (`HKCU\…\Run` value `MIDI Mixer RS`) |
+| `app.setLoginItemSettings` / `reg.exe ADD …Run` | `src/autostart.rs` (`HKCU\…\Run` value `Mixer Application MIDI`) |
 | `pathpin shim` added to `app.asar` in 2026-12 | `Engine::follow_paths` (normalised path / exe-name matching, de-duplication, persisted) |
 | Preset profiles in `app.asar/profiles` | **Removed** – no device presets are bundled; every profile is created by the user (universal for any MIDI controller) |
 | `osd.html` + `js/osd.*.js` OSD window | `src/ui/osd.rs` (transparent click-through egui viewport) |
 | Tray menu (`Open UI`, `Restart`, `Quit`) | `src/app.rs` + `tray-icon` / `muda` |
 | ULID IDs | `src/ulid.rs` |
 
-## 6. Verification of MIDI Mixer RS
+## 6. Verification of Mixer Application MIDI
 
 ### 6.1 Unit tests
 
 ```
 cargo test
-running 26 tests
+running 29 tests
 test autostart::tests::run_command_starts_minimised ... ok
-test config::tests::curve_defaults ... ok
 test config::tests::assignment_roundtrip ... ok
-test config::tests::extra_inputs_roundtrip ... ok
-test engine::tests::volume_curve ... ok
-test config::tests::no_bundled_presets ... ok
-test midi_msg::tests::parse_cc ... ok
+test config::tests::curve_defaults ... ok
 test config::tests::path_keys ... ok
+test config::tests::preserves_unknown_fields ... ok
 test engine::tests::control_matching ... ok
+test config::tests::no_bundled_presets ... ok
 test engine::tests::dedupe_merges_same_exe ... ok
 test engine::tests::rebind_does_not_cross_discord_and_canary ... ok
 test engine::tests::rebind_matches_normalised_discord_path ... ok
 test engine::tests::rebind_skips_when_path_already_live ... ok
-test config::tests::preserves_unknown_fields ... ok
+test engine::tests::volume_curve ... ok
 test midi_msg::tests::config_names_roundtrip ... ok
-test midi_msg::tests::encode_cc ... ok
+test midi_msg::tests::parse_cc ... ok
+test config::tests::custom_profile_roundtrip ... ok
 test midi_msg::tests::parse_note_on_off ... ok
 test midi_msg::tests::parse_pitch ... ok
+test config::tests::extra_inputs_roundtrip ... ok
 test midi_msg::tests::parse_program_and_aftertouch ... ok
 test midi_msg::tests::sysex_is_ignored ... ok
+test ui::control::tests::midi_summary_formats ... ok
+test midi_msg::tests::encode_cc ... ok
+test ui::control::tests::usage_summary_merges_group_roles_and_action ... ok
 test ui::profiles::tests::assignment_rows_merge_devices_by_id ... ok
+test ui::profiles::tests::controller_name_from_port ... ok
+test ui::profiles::tests::assignment_rows_merge_duplicate_exe_paths ... ok
 test ulid::tests::encode_known_value ... ok
 test ulid::tests::ulid_format ... ok
-test ui::profiles::tests::assignment_rows_merge_duplicate_exe_paths ... ok
-test config::tests::custom_profile_roundtrip ... ok
 test audio::tests::can_enumerate_audio ... ok
-test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+test result: ok. 29 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
 ```
 
 ### 6.2 Live WASAPI self-test (`midi-mixer-rs.exe --selftest`, release build)
@@ -399,7 +402,7 @@ test result: ok. 26 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 ```
 [PASS] Found 16 audio endpoints
 [PASS] Default output device: Some("{0.0.0.00000000}.{19e8e38e-c409-4668-9862-89e6aa5c566a}")
-Found 19 audio sessions
+Found 20 audio sessions
 Using session: LEDKeeper2 (C:\Program Files (x86)\MSI\MSI Center\Mystic Light\LEDKeeper2.exe) vol=1.0000 mute=false
 [PASS] Fader CC32=110 -> volume 0.64978 (expected 0.64978)
 [PASS] Mute button toggled mute Some(false) -> Some(true)
@@ -430,24 +433,25 @@ configuration (plus a mute button and an indicator control):
 Other window-behaviour checks (with `user32` enumeration):
 
 - `--minimised`: main window `vis=False` after 4 s, process alive, tray icon created.
-- MIDI input while hidden: OSD window `vis=True 'MIDI Mixer RS OSD'`, main window still `vis=False`.
+- MIDI input while hidden: OSD window `vis=True 'Mixer Application MIDI OSD'`, main window still `vis=False`.
 - second instance: exits with code 0, first instance's window becomes `vis=True`.
 - `WM_CLOSE` on the main window: process stays alive, window becomes `vis=False` (hide to tray).
 
 ### 6.4 Performance measurements (release build)
 
 ```
-release exe: 7,491,584 bytes (7.14 MB)
-hidden (--minimised), no MIDI input: working_set=73.9MB private=74.1MB cpu_avg=2.34%
-hidden (--minimised), active profile: working_set=74.1MB private=75.1MB cpu_avg=3.59%
-UI visible, Profiles page (30 fps):   working_set=86.6MB private=84.9MB cpu_avg=19.22%
-UI visible, Live mixer (60 fps):      working_set=79.5MB private=79.2MB cpu_avg=23.59%
+release exe: 7,605,248 bytes (7.25 MB)
+hidden (--minimised), no MIDI input: working_set=74.2MB private=74.9MB cpu_avg=2.81%
+hidden (--minimised), active profile: working_set=74.3MB private=73.9MB cpu_avg=3.28%
+UI visible, Profiles page (30 fps):   working_set=85.7MB private=88.5MB cpu_avg=15.31%
+UI visible, Control page (30 fps):    working_set=89.1MB private=91.6MB cpu_avg=15.62%
+UI visible, Live mixer (60 fps):      working_set=80.8MB private=81.1MB cpu_avg=21.25%
 ```
 
-Measured on v1.1.0 (MIDI Mixer RS) while the original Electron app was still running in the
+Measured on v1.2.0 (Mixer Application MIDI) while the original Electron app was still running in the
 background. Peak meters and the OSD run at 60 fps while visible (the user asked for smoother
-visuals even at the cost of some GPU/CPU); the UI rests at 30 fps on Profiles/Buttons and 10 fps
-on Settings/About.
+visuals even at the cost of some GPU/CPU); Profiles and Control run at 30 fps, Settings and About
+at 10 fps.
 
 Original MIDI Mixer on the same machine: 6 `MIDI Mixer.exe` processes with working sets
 89.3 + 82.0 + 105.6 + 41.6 + 111.4 + 24.4 = 454.3 MB plus `MIDI Mixer Core.exe` 82.1 MB
@@ -466,7 +470,7 @@ user-settings unchanged: True
 WS=76.4MB Private=77MB Threads=18
 ```
 
-The same config written back by MIDI Mixer RS still contains all original keys (including
+The same config written back by Mixer Application MIDI still contains all original keys (including
 `userId`, `releaseChannel`, unknown/future keys preserved through `#[serde(flatten)]`).
 
 ## 7. Changes requested by the user
@@ -474,7 +478,7 @@ The same config written back by MIDI Mixer RS still contains all original keys (
 ### 7.1 Bundled device presets removed
 
 The original MIDI Mixer ships 14 device presets (section 4.1). At the user's request those presets
-were **removed** from MIDI Mixer RS so the app is fully universal – any MIDI controller can be used
+were **removed** from Mixer Application MIDI so the app is fully universal – any MIDI controller can be used
 by creating controls (fader / button / indicator) in a profile, with optional MIDI learn:
 
 - deleted `assets/presets/*.json` (14 files) and `src/presets.rs`;
@@ -573,14 +577,14 @@ The dropdown shows `VG249QM5A (1920×1080) · primary`, `DELL U2412M (1200×1920
   was removed from the UI.
 - On every start (unless `MM_RS_NO_AUTOSTART=1`) the app:
   - deletes the legacy `MIDI Mixer` value from `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
-    and logs `Removed the original MIDI Mixer auto-start entry (replaced by MIDI Mixer RS)`;
-  - writes `MIDI Mixer RS` = `"<exe path>" --minimised` when `settings.startOnBoot` is true
+    and logs `Removed the original MIDI Mixer auto-start entry (replaced by Mixer Application MIDI)`;
+  - writes `Mixer Application MIDI` = `"<exe path>" --minimised` when `settings.startOnBoot` is true
     (default `true`), or removes its own value when false.
 - `settings.startMinimised` now defaults to `true`, and the auto-start command line always
   contains `--minimised`, so after a Windows boot the app is already running in the system tray
   (`main.rs`, `autostart.rs`, unit test `autostart::tests::run_command_starts_minimised`).
 - `--minimised` + `RequestPaintWhileHidden` is verified: the main window stays `vis=False` while the
-  OSD window `MIDI Mixer RS OSD` is `vis=True`.
+  OSD window `Mixer Application MIDI OSD` is `vis=True`.
 
 ### 7.7 Controller presets & extra MIDI inputs
 
@@ -611,3 +615,90 @@ The dropdown shows `VG249QM5A (1920×1080) · primary`, `DELL U2412M (1200×1920
   Jack Williams.
 - The About page lists the same credits plus a plus/minus comparison.
 - Repository: `https://github.com/justfarissss/midi-mixer-rs`.
+
+## 8. Second round of user requests (v1.2.0)
+
+### 8.1 Profiles: dropdown instead of a long list
+
+`src/ui/profiles.rs` – `profile_selector()` is an `egui::ComboBox` ("Profile") at the top of the
+Profiles page and of the Control page; it lists every profile as `<name> · <inputs>` and replaces
+the left-hand profile list. Creating a profile ("+ New profile") selects it automatically via
+`EngineEvent::ProfileCreated`.
+
+### 8.2 Assignments: collapsible groups
+
+Each group in the Assignments tab is now a collapsible row with a triangle
+(`collapse_arrow`), the group name, live volume / muted state and a summary
+(`N active · N assigned`). Clicking the row expands or collapses its assignment list
+(state kept in `UiState::expanded_groups`); *Expand all* / *Collapse all* buttons
+toggle every group. All groups start collapsed, so the page is a few rows tall instead of a
+long scroll. *Assign application / audio device* combos and *Clear* are only shown while the
+group is expanded.
+
+### 8.3 Duplicate assignments merged (image 1)
+
+`build_assignment_rows()` folds all assignment entries of a group that share the same
+executable file name (sessions), the same device id, or `focus` into one visual row. The row
+shows the number of distinct paths (`· 9 paths`, hover shows every path) and its *Remove*
+button removes all folded entries. Group targets are de-duplicated too. Tests:
+`ui::profiles::tests::assignment_rows_merge_duplicate_exe_paths`,
+`ui::profiles::tests::assignment_rows_merge_devices_by_id`.
+
+### 8.4 "Buttons" page → unified "Control" page (image 3)
+
+The old Buttons page and the Controls tab of Profiles were merged into one page,
+`src/ui/control.rs`, named **Control** in the sidebar. The page lists **every control of the
+selected profile** in a table:
+
+| Name | Type | MIDI | last | Used by | Learn |
+|---|---|---|---|---|---|
+| PAUSE | BUTTON | CC · 3 · Ch 14 | — | Action · Media: Pause | Learn |
+| PLAY | BUTTON | CC · 0 · Ch 1 | — | BROWSER · Mute; BROWSER · Mute LEDs; Action · Media: Play | Learn |
+| CH 1 | FADER | CC · 32 · Ch 1 | last 110 | BROWSER · Volume | Learn |
+| LED CH1 | LED | NoteOn · 40 · Ch 1 | — | BROWSER · Volume LEDs | |
+
+- `midi_summary()` formats the command, number and channel (`CC · 32 · Ch 1`,
+  `NoteOn · 60 · Ch 10`, `Pitch · Ch 9`, plus `rotary` / `push N` hints).
+- `usage_summary()` lists every group role (`BROWSER · Volume`, `MUSIC · Volume LEDs`, …) and
+  the global button action (`Action · Media: Play`).
+- The last value column is filled from `ActiveProfileInfo::values` (new: the engine stores the
+  last raw MIDI value per control id in `ActiveDevice::control_values`).
+- Clicking a row opens the full control editor below the table (name, type, command, channel,
+  number, MIDI learn, delta / infinite rotary, push value, velocity sensitive, automatic
+  indicator, min/max, test output, delete).
+- For buttons the editor also contains the **Button action** section (same actions as before:
+  Media Play/Pause/Stop/Next/Previous, Run file, Set default output/input device, Send key
+  combination, with their configuration UI) – so Play/Pause/… can be changed in the same place.
+- The MIDI monitor is shown at the bottom of the Control page (and of the Live mixer page).
+
+Tests: `ui::control::tests::midi_summary_formats`,
+`ui::control::tests::usage_summary_merges_group_roles_and_action`.
+
+### 8.5 New name and icon: Mixer Application MIDI (MAM)
+
+- Product name: **Mixer Application MIDI**, short name **MAM**
+  (`config::APP_NAME`, `config::APP_SHORT`). The executable is now `mam.exe`, the log file
+  `mam.log`, the single-instance mutex `Local\Mixer Application MIDI Single Instance`, the
+  Run key value `Mixer Application MIDI`, the window title "Mixer Application MIDI", tray
+  tooltip "Mixer Application MIDI (MAM) v1.2.0", and the sidebar header
+  "Mixer Application / MIDI · MAM".
+- New icon drawn analytically by `examples/make_icon.rs` (signed-distance fields, 512×512 →
+  downsampled): a dark purple rounded tile with three fader tracks and yellow / white / green
+  knobs. It writes:
+  - `assets/icon.png` (256×256, 13,579 bytes) – embedded at runtime with `include_bytes!` in
+    `src/icon.rs`, decoded with the `image` crate and used for the tray icon, the window icon
+    and the sidebar logo;
+  - `assets/icon.ico` (16/24/32/48/64/128/256 px, 55,183 bytes) – embedded as the Windows
+    executable icon and version resource by `build.rs` using `winresource`
+    (ProductName "Mixer Application MIDI", FileDescription "Mixer Application MIDI (MAM)",
+    CompanyName "F4R1S", OriginalFilename "mam.exe").
+- `--dump-monitors` was added while testing the monitor-name feature (see 7.5).
+
+### 8.6 Verification for v1.2.0
+
+- `cargo test`: 29 passed, 0 failed.
+- `mam.exe --selftest` (release): ALL PASS.
+- Screenshots reviewed: Profiles (collapsed / expanded), Control, Live mixer, Settings, About.
+- Release exe: 7,605,248 bytes (7.25 MB).
+- The profile editor still writes the same JSON schema; `extraInputs` and all other unknown keys
+  are preserved (`config::tests::extra_inputs_roundtrip`).

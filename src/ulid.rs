@@ -1,5 +1,5 @@
 //! Minimal ULID generator (Crockford base32, 26 chars) so that IDs created by
-//! MIDI Mixer RS look exactly like the IDs created by the original MIDI Mixer
+//! Mixer Application MIDI look exactly like the IDs created by the original MIDI Mixer
 //! (which uses the `ulid` npm package).
 
 use std::time::{SystemTime, UNIX_EPOCH};

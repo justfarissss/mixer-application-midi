@@ -11,10 +11,13 @@ use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-pub const APP_NAME: &str = "MIDI Mixer RS";
+pub const APP_NAME: &str = "Mixer Application MIDI";
+pub const APP_SHORT: &str = "MAM";
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 /// Version of the original app whose data format and behaviour are mirrored.
 pub const UPSTREAM_VERSION: &str = "2.7.3";
+/// Folder used by MIDI Mixer 2.7.3 and shared by Mixer Application MIDI.
+pub const DATA_FOLDER: &str = "midi-mixer-app";
 
 pub type Extra = Map<String, Value>;
 
@@ -39,7 +42,7 @@ pub fn config_dir() -> PathBuf {
     let base = std::env::var_os("APPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."));
-    base.join("midi-mixer-app")
+    base.join(DATA_FOLDER)
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -90,11 +93,11 @@ pub struct AppSettings {
     pub analytics: Option<bool>,
     #[serde(default)]
     pub auto_update: Option<bool>,
-    /// MIDI Mixer RS extension: automatically follow applications whose
+    /// Mixer Application MIDI extension: automatically follow applications whose
     /// executable path changes between versions (Discord, Roblox, WebView2…).
     #[serde(default = "default_true")]
     pub path_follow: bool,
-    /// MIDI Mixer RS extension: automatically load a profile as soon as the
+    /// Mixer Application MIDI extension: automatically load a profile as soon as the
     /// MIDI controller it is bound to is connected (controller presets).
     #[serde(default = "default_true")]
     pub auto_load_controllers: bool,
@@ -415,7 +418,7 @@ impl Profile {
             extra: Extra::new(),
         }
     }
-    /// Additional MIDI input devices this profile listens to (MIDI Mixer RS
+    /// Additional MIDI input devices this profile listens to (Mixer Application MIDI
     /// extension, stored as `extraInputs` in the profile JSON so the original
     /// app simply ignores it).
     pub fn extra_inputs(&self) -> Vec<String> {
@@ -474,28 +477,11 @@ impl Profile {
                 || g.run_indicators.iter().any(|c| c == control_id)
         })
     }
-    /// Find the group + role a control is attached to (mirrors renderer's `controls` grouping).
-    pub fn group_containing(&self, control_id: &str) -> Option<(&str, &GroupConfig)> {
-        self.groups
-            .iter()
-            .find(|(_, g)| {
-                g.faders.iter().any(|c| c == control_id)
-                    || g.indicators.iter().any(|c| c == control_id)
-                    || g.meters.iter().any(|c| c == control_id)
-                    || g.mute.iter().any(|c| c == control_id)
-                    || g.mute_indicators.iter().any(|c| c == control_id)
-                    || g.assign.iter().any(|c| c == control_id)
-                    || g.assign_indicators.iter().any(|c| c == control_id)
-                    || g.run.iter().any(|c| c == control_id)
-                    || g.run_indicators.iter().any(|c| c == control_id)
-            })
-            .map(|(id, g)| (id.as_str(), g))
-    }
 }
 
 /// Everything loaded from disk: the user's settings plus all profiles.
 ///
-/// MIDI Mixer RS deliberately ships **no bundled device presets**: every MIDI
+/// Mixer Application MIDI (MAM) deliberately ships **no bundled device presets**: every MIDI
 /// controller can be used by creating controls (fader / button / indicator)
 /// in a profile, optionally using MIDI learn. Profiles are always the user's
 /// own profiles found in `profiles\<id>\spec.json`.
@@ -879,7 +865,7 @@ mod tests {
 
     #[test]
     fn no_bundled_presets() {
-        // MIDI Mixer RS ships without device presets: only profiles in the
+        // Mixer Application MIDI ships without device presets: only profiles in the
         // user's profiles folder exist, and the preset ids from the original
         // app are unknown.
         let tmp = std::env::temp_dir().join(format!("mm-rs-test-config-{}", std::process::id()));

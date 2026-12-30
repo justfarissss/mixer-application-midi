@@ -1,4 +1,5 @@
-//! MIDI Mixer RS – lightweight native Rust reimplementation of MIDI Mixer 2.7.3.
+//! Mixer Application MIDI (MAM) – lightweight native Rust reimplementation of
+//! MIDI Mixer 2.7.3. Created by F4R1S, AI contribution: OpenCode.
 //!
 //! No auto-updater, no telemetry, no network access.
 
@@ -27,11 +28,12 @@ use crate::config::{APP_NAME, APP_VERSION};
 
 fn print_help() {
     println!(
-        "{APP_NAME} {APP_VERSION}
+        "{APP_NAME} ({}) {APP_VERSION}
 Lightweight native Rust reimplementation of MIDI Mixer 2.7.3 (no auto-update, no telemetry).
+Created by F4R1S – AI contribution: OpenCode.
 
 USAGE:
-  midi-mixer-rs.exe [OPTIONS]
+  mam.exe [OPTIONS]
 
 OPTIONS:
   --minimised         Start hidden in the system tray
@@ -39,14 +41,16 @@ OPTIONS:
   --dump-audio        Print the current audio sessions / devices and exit
   --dump-midi         Print the available MIDI ports and exit
   --dump-monitors     Print the monitors (with real EDID names) and exit
+  --selftest          Run the live WASAPI self-test and exit
   --version            Print the version and exit
   --help               Show this help
 
 CONFIG:
   %APPDATA%\\midi-mixer-app\\user-settings.json
   %APPDATA%\\midi-mixer-app\\profiles\\<profile id>\\spec.json
-  %APPDATA%\\midi-mixer-app\\logs\\midi-mixer-rs.log
-"
+  %APPDATA%\\midi-mixer-app\\logs\\mam.log
+",
+        crate::config::APP_SHORT
     );
 }
 
@@ -156,13 +160,13 @@ fn instance_suffix() -> String {
 
 fn mutex_name() -> windows::core::HSTRING {
     windows::core::HSTRING::from(format!(
-        "Local\\MIDI Mixer RS Single Instance{}",
+        "Local\\Mixer Application MIDI Single Instance{}",
         instance_suffix()
     ))
 }
 
 fn show_event_name() -> windows::core::HSTRING {
-    windows::core::HSTRING::from(format!("Local\\MIDI Mixer RS Show{}", instance_suffix()))
+    windows::core::HSTRING::from(format!("Local\\Mixer Application MIDI Show{}", instance_suffix()))
 }
 
 /// Returns true if this is a secondary instance (another one is running).
@@ -302,8 +306,15 @@ fn main() {
 
     let cfg_dir = config::config_dir();
     logging::init(&cfg_dir);
+    // Log panics to the log file (release builds use panic = "abort").
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        logging::error(&format!("PANIC: {info}"));
+        default_hook(info);
+    }));
     logging::info(&format!(
-        "{APP_NAME} v{APP_VERSION} starting (pid {})",
+        "{APP_NAME} ({}) v{APP_VERSION} starting (pid {})",
+        config::APP_SHORT,
         std::process::id()
     ));
     logging::info(&format!("Config directory: {}", cfg_dir.display()));
@@ -320,12 +331,18 @@ fn main() {
         }
     }
 
-    // Startup handling: MIDI Mixer RS replaces the original MIDI Mixer auto-start
-    // entry with its own entry (`"<exe>" --minimised`), so after a Windows boot
-    // it is already running in the system tray.
+    // Startup handling: Mixer Application MIDI replaces the original MIDI Mixer
+    // (and the previous MIDI Mixer RS) auto-start entries with its own entry
+    // (`"<exe>" --minimised`), so after a Windows boot it is already running in
+    // the system tray.
     if !std::env::var("MM_RS_NO_AUTOSTART").map(|v| v == "1").unwrap_or(false) {
-        if autostart::remove_legacy() {
-            logging::info("Removed the original MIDI Mixer auto-start entry (replaced by MIDI Mixer RS)");
+        let removed = autostart::remove_legacy();
+        if !removed.is_empty() {
+            logging::info(&format!(
+                "Removed old auto-start entries: {} (replaced by {})",
+                removed.join(", "),
+                autostart::VALUE_NAME
+            ));
         }
         if let Ok(exe) = std::env::current_exe() {
             let res = if store.user.settings.start_on_boot {
@@ -349,12 +366,7 @@ fn main() {
 
     let engine = engine::spawn_engine(store);
 
-    let icon_rgba = icon::icon_rgba();
-    let icon = egui::IconData {
-        rgba: icon_rgba,
-        width: icon::ICON_SIZE,
-        height: icon::ICON_SIZE,
-    };
+    let icon = icon::icon_data();
     let viewport = egui::ViewportBuilder::default()
         .with_title(APP_NAME)
         .with_inner_size([1180.0, 760.0])
@@ -369,7 +381,7 @@ fn main() {
     let result = eframe::run_native(
         APP_NAME,
         options,
-        Box::new(move |cc| Ok(Box::new(app::MidiMixerApp::new(cc, engine, start_minimised)))),
+        Box::new(move |cc| Ok(Box::new(app::MamApp::new(cc, engine, start_minimised)))),
     );
     if let Err(e) = result {
         logging::error(&format!("UI error: {e}"));

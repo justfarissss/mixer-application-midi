@@ -63,6 +63,8 @@ pub struct ActiveProfileInfo {
     pub error: Option<String>,
     pub groups: Vec<GroupState>,
     pub last_midi: Option<String>,
+    /// Last raw MIDI value received for each control id (for the Control page).
+    pub values: HashMap<String, u16>,
 }
 
 #[derive(Clone, Debug)]
@@ -183,6 +185,8 @@ struct ActiveDevice {
     indicator_last: HashMap<String, u16>,
     /// Button edge detection (pressed / released).
     button_down: HashMap<String, bool>,
+    /// Last raw MIDI value per control id.
+    control_values: HashMap<String, u16>,
     last_midi_text: Option<String>,
 }
 
@@ -529,6 +533,7 @@ impl Engine {
                 last_raw: HashMap::new(),
                 indicator_last: HashMap::new(),
                 button_down: HashMap::new(),
+                control_values: HashMap::new(),
                 last_midi_text: None,
             },
         );
@@ -881,7 +886,9 @@ impl Engine {
         if let Some(dev) = self.devices.get_mut(profile_id) {
             dev.control_fraction.insert(cid.to_string(), fraction);
             dev.last_raw.insert(cid.to_string(), ev.value);
+            dev.control_values.insert(cid.to_string(), ev.value);
         }
+        self.snapshot_dirty = true;
         let profile = match self.devices.get(profile_id) {
             Some(d) => d.profile.clone(),
             None => return,
@@ -935,7 +942,9 @@ impl Engine {
             .unwrap_or(false);
         if let Some(dev) = self.devices.get_mut(profile_id) {
             dev.button_down.insert(cid.to_string(), pressed);
+            dev.control_values.insert(cid.to_string(), ev.value);
         }
+        self.snapshot_dirty = true;
         if !pressed || was_down {
             return;
         }
@@ -1228,6 +1237,7 @@ impl Engine {
                     error: None,
                     groups,
                     last_midi: dev.last_midi_text.clone(),
+                    values: dev.control_values.clone(),
                 },
             );
         }
@@ -1710,6 +1720,7 @@ impl Engine {
                 last_raw: HashMap::new(),
                 indicator_last: HashMap::new(),
                 button_down: HashMap::new(),
+                control_values: HashMap::new(),
                 last_midi_text: None,
             },
         );

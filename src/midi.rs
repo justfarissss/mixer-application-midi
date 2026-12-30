@@ -22,14 +22,14 @@ pub struct MidiPorts {
 /// List the currently available MIDI input and output port names.
 pub fn list_ports() -> MidiPorts {
     let mut ports = MidiPorts::default();
-    if let Ok(input) = midir::MidiInput::new("MIDI Mixer RS") {
+    if let Ok(input) = midir::MidiInput::new("Mixer Application MIDI") {
         for p in input.ports() {
             if let Ok(name) = input.port_name(&p) {
                 ports.inputs.push(name);
             }
         }
     }
-    if let Ok(output) = midir::MidiOutput::new("MIDI Mixer RS") {
+    if let Ok(output) = midir::MidiOutput::new("Mixer Application MIDI") {
         for p in output.ports() {
             if let Ok(name) = output.port_name(&p) {
                 ports.outputs.push(name);
@@ -55,12 +55,12 @@ fn find_output_port(output: &midir::MidiOutput, name: &str) -> Option<midir::Mid
 
 /// Open a raw output connection by port name (used for MIDI passthru and tests).
 pub fn open_output(name: &str) -> Result<midir::MidiOutputConnection, String> {
-    let midi_out = midir::MidiOutput::new("MIDI Mixer RS")
+    let midi_out = midir::MidiOutput::new("Mixer Application MIDI")
         .map_err(|e| format!("Failed to create MIDI output: {e}"))?;
     let port = find_output_port(&midi_out, name)
         .ok_or_else(|| format!("Output port \"{name}\" not found"))?;
     midi_out
-        .connect(&port, "MIDI Mixer RS Output")
+        .connect(&port, "MAM Output")
         .map_err(|e| format!("Failed to open output port \"{name}\": {e}"))
 }
 
@@ -93,7 +93,7 @@ impl MidiDevice {
         if self.has_input(name) {
             return Ok(());
         }
-        let midi_in = midir::MidiInput::new("MIDI Mixer RS")
+        let midi_in = midir::MidiInput::new("Mixer Application MIDI")
             .map_err(|e| format!("Failed to create MIDI input: {e}"))?;
         let port = find_input_port(&midi_in, name)
             .ok_or_else(|| format!("Failed to open input port \"{name}\": not found"))?;
@@ -101,7 +101,7 @@ impl MidiDevice {
         let conn = midi_in
             .connect(
                 &port,
-                "MIDI Mixer RS Input",
+                "MAM Input",
                 move |_timestamp, message, _| {
                     let _ = tx.send(MidiInMessage {
                         profile_id: pid.clone(),
@@ -133,12 +133,12 @@ impl MidiDevice {
         if name.trim().is_empty() {
             return Ok(());
         }
-        let midi_out = midir::MidiOutput::new("MIDI Mixer RS")
+        let midi_out = midir::MidiOutput::new("Mixer Application MIDI")
             .map_err(|e| format!("Failed to create MIDI output: {e}"))?;
         let port = find_output_port(&midi_out, name)
             .ok_or_else(|| format!("Output port \"{name}\" not found"))?;
         let conn = midi_out
-            .connect(&port, "MIDI Mixer RS Output")
+            .connect(&port, "MAM Output")
             .map_err(|e| format!("Failed to open output port \"{name}\": {e}"))?;
         self.output_conn = Some(conn);
         Ok(())

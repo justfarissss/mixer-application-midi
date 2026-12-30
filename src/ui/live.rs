@@ -82,39 +82,7 @@ pub fn show(ui: &mut Ui, st: &mut UiState, snap: &Snapshot, eng: &EngineHandle) 
             });
             ui.add_space(6.0);
 
-            panel(ui, |ui| {
-                ui.horizontal(|ui| {
-                    section_title(ui, "MIDI monitor");
-                    let mut v = st.show_midi_log;
-                    if ui.checkbox(&mut v, "Show").changed() {
-                        st.show_midi_log = v;
-                    }
-                });
-                if st.show_midi_log {
-                    egui::ScrollArea::vertical()
-                        .id_salt("midi-log")
-                        .max_height(190.0)
-                        .stick_to_bottom(true)
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| {
-                            if snap.midi_log.is_empty() {
-                                muted(ui, "No MIDI messages yet.");
-                            }
-                            for e in &snap.midi_log {
-                                let color = match e.direction {
-                                    "IN" => BUTTON,
-                                    "OUT" => FADER,
-                                    _ => MUTED,
-                                };
-                                ui.horizontal(|ui| {
-                                    ui.label(RichText::new(&e.time).monospace().color(FAINT).size(11.5));
-                                    ui.label(RichText::new(e.direction).monospace().color(color).size(11.5).strong());
-                                    ui.label(RichText::new(&e.text).monospace().color(TEXT).size(12.0));
-                                });
-                            }
-                        });
-                }
-            });
+            super::control::midi_monitor_panel(ui, st, snap);
         });
 }
 
