@@ -896,3 +896,12 @@ update available: false
   `Auto-detected endless encoder (0-127 position) on "CH 1": using relative movement` and the
   resulting Chrome volume was `0.953` = `(124/127)^2` (curve 2) – i.e. the wrap and the
   following down-steps moved the volume smoothly instead of jumping to 0 % / 100 %.
+
+### 10.3 Release
+
+- GitHub release **v1.3.1**: https://github.com/justfarissss/mixer-application-midi/releases/tag/v1.3.1
+  with asset `mam.exe` (7,807,488 bytes,
+  `sha256:1c9b82d41564c8f0201072bc2390164be2d1ab41bf62971ce9e98649ae2460d2`).
+- Verified: a v1.3.0 test copy started, recognised v1.3.1, downloaded it, verified the hash,
+  replaced itself and restarted as `Mixer Application MIDI (MAM) v1.3.1`, then logged
+  `Already up to date (latest release v1.3.1)` and `Start minimised: true`.
