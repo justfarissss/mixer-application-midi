@@ -1,6 +1,7 @@
 # MIDI Mixer RS
 
 **Dibuat oleh F4R1S** ([github.com/justfarissss](https://github.com/justfarissss))
+· Repo: [github.com/justfarissss/midi-mixer-rs](https://github.com/justfarissss/midi-mixer-rs)
 · Reimplementasi native **Rust** dari MIDI Mixer v2.7.3 (Electron + Vue + .NET Core)
 · Kontribusi AI: **OpenCode** (AI coding agent)
 
