@@ -1,0 +1,14 @@
+# Rust build output
+/target/
+
+# Local build artefacts / binaries
+/dist/
+*.pdb
+*.ilk
+
+# Editor / OS files
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+desktop.ini
