@@ -52,7 +52,7 @@ pub fn show(ui: &mut Ui, _st: &mut UiState, snap: &Snapshot, eng: &EngineHandle)
                     section_title(ui, "Plus (advantages)");
                     for line in [
                         "Tiny: a single ~7 MB .exe instead of ~320 MB installed (Electron + app.asar + .NET Core bundle).",
-                        "Light: ~78 MB RAM in the tray (Electron build: ~536 MB across 7 processes).",
+                        "Light: ~74 MB RAM in the tray, ~80–87 MB with the UI open (Electron build: ~536 MB across 7 processes).",
                         "Low CPU: direct WASAPI + WinMM in one process; no Electron main process / .NET helper ping-pong.",
                         "Zero network access: no auto-updater, no Sentry, no Google Analytics, no Firebase login, no share links, no Headway widget.",
                         "Updates only when you decide: there is no updater and no connection to the original release channels.",
@@ -62,7 +62,7 @@ pub fn show(ui: &mut Ui, _st: &mut UiState, snap: &Snapshot, eng: &EngineHandle)
                         "Controller presets auto-load: each profile is saved per controller and loads when that controller is connected.",
                         "Auto-start at Windows boot directly into the tray (replaces the original app's Run entry).",
                         "Path following: Discord / Roblox / WebView2 assignment paths update themselves after app updates.",
-                        "Smooth 60 Hz peak meters and OSD, transparent click-through OSD, real monitor names.",
+                        "Smooth 60 Hz peak meters and OSD with fade/slide animation, transparent click-through OSD, real monitor names from EDID.",
                     ] {
                         ui.horizontal_top(|ui| {
                             ui.label(RichText::new("+").color(OK).strong());
