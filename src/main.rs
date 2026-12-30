@@ -32,7 +32,7 @@ use crate::config::{APP_NAME, APP_VERSION};
 fn print_help() {
     println!(
         "{APP_NAME} ({}) {APP_VERSION}
-Lightweight native Rust reimplementation of MIDI Mixer 2.7.3 (no auto-update, no telemetry).
+Lightweight native Rust reimplementation of MIDI Mixer 2.7.3 (auto-updates from GitHub Releases, no telemetry).
 Created by F4R1S – AI contribution: OpenCode.
 
 USAGE:

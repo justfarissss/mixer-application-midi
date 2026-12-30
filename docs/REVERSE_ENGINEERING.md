@@ -791,7 +791,7 @@ Tests: `ui::control::tests::midi_summary_formats`,
 ```
 
 The replaced file's SHA-256 matched the release asset digest
-`7d7cda80e43ba8f7fdfd1fc35da019e336dc3b6f7b2dbc99b0b78bd651f6a807`.
+`a85ed7006162ca45b936068c3dd4a5d52040351795dbbec7159b771e2dd6f30f`.
 
 `mam.exe --check-update` on v1.3.0:
 
@@ -801,7 +801,7 @@ name: Mixer Application MIDI (MAM) v1.3.0
 url: https://github.com/justfarissss/mixer-application-midi/releases/tag/v1.3.0
 asset: Some("mam.exe") (7788544 bytes)
 download: Some("https://github.com/justfarissss/mixer-application-midi/releases/download/v1.3.0/mam.exe")
-sha256: Some("7d7cda80e43ba8f7fdfd1fc35da019e336dc3b6f7b2dbc99b0b78bd651f6a807")
+sha256: Some("a85ed7006162ca45b936068c3dd4a5d52040351795dbbec7159b771e2dd6f30f")
 update available: false
 ```
 

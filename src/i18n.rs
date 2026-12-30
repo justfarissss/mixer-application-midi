@@ -312,9 +312,9 @@ fn translate_id(key: &str) -> Option<&'static str> {
         "Unmute" => "Unmute",
         "Audio error: {}" => "Error audio: {}",
         // Settings
-        "AUTO-UPDATE OFF" => "AUTO-UPDATE OFF",
+
         "NO TELEMETRY" => "TANPA TELEMETRI",
-        "NO NETWORK ACCESS" => "TANPA KONEKSI JARINGAN",
+
         "Logarithmic volume curve" => "Kurva volume logaritmik",
         "More resolution at the low end. Fader position v maps to volume = v ^ steepness."
             => "Lebih banyak resolusi di volume rendah. Posisi fader v menjadi volume = v ^ steepness.",
