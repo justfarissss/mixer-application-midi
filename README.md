@@ -414,5 +414,6 @@ gh release create v1.3.1 .\target\release\mam.exe#MAM.exe --title "MAM 1.3.1" --
   documentation
 - **Original software reverse engineered**: MIDI Mixer 2.7.3 by Jack Williams –
   [midi-mixer.com](https://www.midi-mixer.com), [github.com/midi-mixer](https://github.com/midi-mixer)
-- **License**: MIT – see [`LICENSE`](LICENSE). Third-party crates keep their own
+- **License**: MIT - see [`LICENSE`](LICENSE). Third-party crates keep their own
   licenses (eframe/egui, windows, midir, tray-icon, muda, image, winreg, etc.).
+- **Full contributor list**: see [`CREDITS.md`](CREDITS.md).
