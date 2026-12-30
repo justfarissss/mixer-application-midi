@@ -501,7 +501,10 @@ impl eframe::App for MamApp {
         self.handle_tray(ctx);
         self.handle_engine_events();
         self.handle_updater(ctx);
-        if self.hidden && self.osd_active() {
+        // `logic` runs whenever the main window is not painted: hidden in the tray,
+        // minimised to the taskbar, or occluded. The OSD must still appear, so a
+        // full egui pass is requested while the OSD is active.
+        if self.osd_active() {
             ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaintWhileHidden);
             ctx.request_repaint_after(Duration::from_millis(16));
         } else {
@@ -579,7 +582,15 @@ impl eframe::App for MamApp {
             }
         }
 
-        if !self.hidden {
+        // The main window is either hidden in the tray or minimised (taskbar).
+        // In both cases only the OSD is rendered when it is active.
+        let minimized = ctx.input(|i| i.viewport().minimized.unwrap_or(false));
+        let suppressed = self.hidden || minimized;
+        if suppressed && self.osd_active() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::RequestPaintWhileHidden);
+        }
+
+        if !suppressed {
             // Sidebar
             egui::Panel::left("nav")
                 .exact_size(196.0)
@@ -683,15 +694,15 @@ impl eframe::App for MamApp {
         }
 
         // Keep UI live (audio meters, MIDI state, OSD timers).
-        let live = !self.hidden && (self.st.page == Page::Live || self.st.page == Page::Profiles);
+        let live = !suppressed && (self.st.page == Page::Live || self.st.page == Page::Profiles);
         if live != self.live_ui_sent {
             self.live_ui_sent = live;
             let _ = self.engine.tx_cmd.send(EngineCmd::SetLiveUi(live));
         }
-        if osd_active || (!self.hidden && self.st.page == Page::Live) {
+        if osd_active || (!suppressed && self.st.page == Page::Live) {
             // 60 fps for the OSD and the live mixer meters (smooth, GPU-friendly).
             ctx.request_repaint_after(Duration::from_millis(16));
-        } else if live || (!self.hidden && self.st.page == Page::Control) {
+        } else if live || (!suppressed && self.st.page == Page::Control) {
             ctx.request_repaint_after(Duration::from_millis(33));
         } else {
             ctx.request_repaint_after(Duration::from_millis(100));

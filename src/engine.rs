@@ -173,6 +173,29 @@ pub struct EngineHandle {
 // Engine internals
 // ---------------------------------------------------------------------------
 
+/// Automatic encoder detection for plain faders (controls without a `delta`
+/// config): an endless encoder that sends an absolute 0–127 position is
+/// detected by its wrap-around, a relative encoder by its repeated marker
+/// values.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+enum AutoFaderMode {
+    #[default]
+    Absolute,
+    /// Endless encoder sending an absolute 0–127 position → use the movement.
+    Endless,
+    /// Relative encoder sending up/down marker values → use the markers.
+    Relative,
+}
+
+#[derive(Default)]
+struct AutoFaderState {
+    history: Vec<u16>,
+    wraps: Vec<Instant>,
+    mode: AutoFaderMode,
+    up: u16,
+    down: u16,
+}
+
 struct ActiveDevice {
     profile: Profile,
     midi: MidiDevice,
@@ -181,6 +204,8 @@ struct ActiveDevice {
     /// Last fader fraction per group (used when the assigned app is not running).
     group_fraction: HashMap<String, f32>,
     last_raw: HashMap<String, u16>,
+    /// Automatic endless / relative encoder detection state per control id.
+    auto_faders: HashMap<String, AutoFaderState>,
     /// Last indicator value sent per control id.
     indicator_last: HashMap<String, u16>,
     /// Button edge detection (pressed / released).
@@ -531,6 +556,7 @@ impl Engine {
                 control_fraction: HashMap::new(),
                 group_fraction: HashMap::new(),
                 last_raw: HashMap::new(),
+                auto_faders: HashMap::new(),
                 indicator_last: HashMap::new(),
                 button_down: HashMap::new(),
                 control_values: HashMap::new(),
@@ -882,6 +908,9 @@ impl Engine {
     }
 
     fn handle_fader(&mut self, profile_id: &str, cid: &str, c: &ControlConfig, ev: &MidiEvent) {
+        if c.delta.is_none() {
+            self.update_auto_fader(profile_id, cid, c, ev.value);
+        }
         let fraction = self.compute_fraction(profile_id, cid, c, ev);
         if let Some(dev) = self.devices.get_mut(profile_id) {
             dev.control_fraction.insert(cid.to_string(), fraction);
@@ -900,30 +929,68 @@ impl Engine {
         }
     }
 
-    fn compute_fraction(&self, profile_id: &str, cid: &str, c: &ControlConfig, ev: &MidiEvent) -> f32 {
-        if let Some(delta) = &c.delta {
-            let up = delta.up.unwrap_or(1) as i32;
-            let down = delta.down.unwrap_or(65) as i32;
-            let steps = delta.steps.unwrap_or(1).max(1) as f32;
-            let raw = ev.value as i32;
-            let prev = self
-                .devices
-                .get(profile_id)
-                .and_then(|d| d.control_fraction.get(cid).copied())
-                .unwrap_or(0.5);
-            let up_dir = delta.up_direction.as_deref() != Some("down");
-            let down_dir = delta.down_direction.as_deref() != Some("up");
-            let du = circular_distance_7bit(raw, up);
-            let dd = circular_distance_7bit(raw, down);
-            let delta_steps = if du <= dd {
-                let mag = (du.max(1) as f32 / 127.0).max(1.0 / 100.0) * steps;
-                if up_dir { mag } else { -mag }
-            } else {
-                let mag = (dd.max(1) as f32 / 127.0).max(1.0 / 100.0) * steps;
-                if down_dir { -mag } else { mag }
-            };
-            return (prev + delta_steps).clamp(0.0, 1.0);
+    /// Inspect the incoming values of a plain fader and detect endless
+    /// encoders: an absolute endless encoder wraps from the top to the bottom
+    /// of the 0–127 range, a relative encoder repeatedly sends the same
+    /// up/down marker values.
+    fn update_auto_fader(&mut self, profile_id: &str, cid: &str, c: &ControlConfig, raw: u16) {
+        let Some(dev) = self.devices.get_mut(profile_id) else { return };
+        let Some(last_raw) = dev.last_raw.get(cid).copied() else {
+            return;
+        };
+        let st = dev.auto_faders.entry(cid.to_string()).or_default();
+        let before = st.mode;
+        auto_fader_step(st, last_raw, raw, Instant::now());
+        if st.mode != before {
+            match st.mode {
+                AutoFaderMode::Relative => logging::info(&format!(
+                    "Auto-detected relative encoder on \"{}\": up value {}, down value {}",
+                    c.name, st.up, st.down
+                )),
+                AutoFaderMode::Endless => logging::info(&format!(
+                    "Auto-detected endless encoder (0-127 position) on \"{}\": using relative movement",
+                    c.name
+                )),
+                AutoFaderMode::Absolute => {}
+            }
         }
+    }
+
+    fn compute_fraction(&self, profile_id: &str, cid: &str, c: &ControlConfig, ev: &MidiEvent) -> f32 {
+        let raw = ev.value as i32;
+        let prev = self
+            .devices
+            .get(profile_id)
+            .and_then(|d| d.control_fraction.get(cid).copied());
+        let last_raw = self
+            .devices
+            .get(profile_id)
+            .and_then(|d| d.last_raw.get(cid).copied())
+            .map(|v| v as i32);
+
+        if let Some(delta) = &c.delta {
+            return delta_fraction(prev.unwrap_or(0.5), raw, last_raw, delta);
+        }
+
+        // Plain fader – an endless encoder may have been auto-detected at runtime.
+        if let Some(dev) = self.devices.get(profile_id) {
+            if let Some(st) = dev.auto_faders.get(cid) {
+                match st.mode {
+                    AutoFaderMode::Endless => {
+                        let prev = prev.unwrap_or(raw as f32 / 127.0);
+                        let diff = last_raw.map(|l| signed_diff_7bit(raw, l)).unwrap_or(0) as f32;
+                        return (prev + diff / 127.0).clamp(0.0, 1.0);
+                    }
+                    AutoFaderMode::Relative => {
+                        let prev = prev.unwrap_or(0.5);
+                        let clicks = relative_clicks(raw, st.up as i32, st.down as i32);
+                        return (prev + clicks / 127.0).clamp(0.0, 1.0);
+                    }
+                    AutoFaderMode::Absolute => {}
+                }
+            }
+        }
+
         let max = match c.command_str() {
             "pitch" | "position" => 16256.0f32,
             _ => 127.0f32,
@@ -1448,7 +1515,6 @@ impl Engine {
 
         // Only activate WASAPI peak meters when they are actually displayed.
         let meters_needed = self.live_ui
-            || self.osd_active()
             || self
                 .devices
                 .values()
@@ -1718,6 +1784,7 @@ impl Engine {
                 control_fraction: HashMap::new(),
                 group_fraction: HashMap::new(),
                 last_raw: HashMap::new(),
+                auto_faders: HashMap::new(),
                 indicator_last: HashMap::new(),
                 button_down: HashMap::new(),
                 control_values: HashMap::new(),
@@ -1792,6 +1859,123 @@ pub fn control_matches(control: &ControlConfig, ev: &MidiEvent) -> bool {
 pub fn circular_distance_7bit(a: i32, b: i32) -> i32 {
     let d = ((a - b) % 128 + 128) % 128;
     d.min(128 - d)
+}
+
+/// Signed distance from `b` to `a` in the cyclic 0..127 range, in [-64, 63].
+pub fn signed_diff_7bit(a: i32, b: i32) -> i32 {
+    let d = ((a - b) % 128 + 128) % 128;
+    if d > 64 {
+        d - 128
+    } else {
+        d
+    }
+}
+
+/// Number of encoder clicks represented by a raw 7-bit value relative to the
+/// learned "up" and "down" marker values. Positive = up, negative = down.
+///
+/// Works for the common relative encodings:
+/// - two's complement (`up = 1`, `down = 127`): 2 → +2 … 126 → −2
+/// - offset binary (`up = 1`, `down = 65`): 2 → +2 … 66 → −2
+/// - marker only (encoder only sends the two values, e.g. 1 and 65) → ±1
+pub fn relative_clicks(raw: i32, up: i32, down: i32) -> f32 {
+    if raw == up {
+        return 1.0;
+    }
+    if raw == down {
+        return -1.0;
+    }
+    // 0 is "no movement" on many encoders; 64 is the centre of the offset-binary range.
+    if raw == 0 || (raw == 64 && up != 64 && down != 64) {
+        return 0.0;
+    }
+    let du = circular_distance_7bit(raw, up);
+    let dd = circular_distance_7bit(raw, down);
+    if du <= dd {
+        (du as f32) + 1.0
+    } else {
+        -((dd as f32) + 1.0)
+    }
+}
+
+/// Apply a delta (relative / endless) encoder message to the previous fader
+/// fraction. `steps` = total steps across the full 0..100% range (default 127).
+pub fn delta_fraction(
+    prev: f32,
+    raw: i32,
+    last_raw: Option<i32>,
+    delta: &crate::config::DeltaConfig,
+) -> f32 {
+    let total_steps = delta.steps.unwrap_or(127).clamp(1, 1000) as f32;
+    let up_dir = delta.up_direction.as_deref() != Some("down");
+    let down_dir = delta.down_direction.as_deref() != Some("up");
+    let mode = delta.mode.as_deref().unwrap_or("relative");
+    let clicks: f32 = if mode == "absolute" {
+        // Endless encoder sending an absolute 0..127 position: use the movement.
+        match last_raw {
+            Some(last) => signed_diff_7bit(raw, last) as f32,
+            None => 0.0,
+        }
+    } else {
+        let up = delta.up.unwrap_or(1) as i32;
+        let down = delta.down.unwrap_or(65) as i32;
+        relative_clicks(raw, up, down)
+    };
+    let signed = if clicks >= 0.0 {
+        if up_dir {
+            clicks
+        } else {
+            -clicks
+        }
+    } else if down_dir {
+        clicks
+    } else {
+        -clicks
+    };
+    (prev + signed / total_steps).clamp(0.0, 1.0)
+}
+
+/// Update the automatic encoder detection state of a plain fader.
+fn auto_fader_step(st: &mut AutoFaderState, last_raw: u16, raw: u16, now: Instant) {
+    if st.mode != AutoFaderMode::Absolute {
+        return;
+    }
+    let l = last_raw as i32;
+    let r = raw as i32;
+    // Wrap-around: jumped from the top to the bottom of the range or vice versa.
+    if (l >= 96 && r <= 31) || (l <= 31 && r >= 96) {
+        st.wraps.push(now);
+    }
+    st.history.push(raw);
+    if st.history.len() > 10 {
+        let excess = st.history.len() - 10;
+        st.history.drain(0..excess);
+    }
+    st.wraps
+        .retain(|t| now.saturating_duration_since(*t) <= Duration::from_secs(30));
+
+    // Relative marker encoder: a tiny set of repeated values far apart
+    // (e.g. 1 and 65, or 1 and 127).
+    if st.history.len() >= 6 {
+        let mut distinct: Vec<u16> = st.history.clone();
+        distinct.sort_unstable();
+        distinct.dedup();
+        let lo = distinct[0];
+        let hi = *distinct.last().unwrap();
+        if distinct.len() <= 3 && hi.saturating_sub(lo) >= 32 {
+            let lo_n = st.history.iter().filter(|v| **v == lo).count();
+            let hi_n = st.history.iter().filter(|v| **v == hi).count();
+            if lo_n >= 2 && hi_n >= 2 {
+                st.mode = AutoFaderMode::Relative;
+                st.up = lo;
+                st.down = hi;
+                return;
+            }
+        }
+    }
+    if st.wraps.len() >= 2 {
+        st.mode = AutoFaderMode::Endless;
+    }
 }
 
 pub fn hex_bytes(bytes: &[u8]) -> String {
@@ -2026,5 +2210,97 @@ mod tests {
         assert!((v - 0.6497808).abs() < 0.0005, "v={v}");
         let v111 = (111.0f32 / 127.0).powf(3.0);
         assert!((v111 - 0.6676637).abs() < 0.0005, "v={v111}");
+    }
+
+    #[test]
+    fn signed_diff_and_relative_clicks() {
+        assert_eq!(signed_diff_7bit(0, 127), 1);
+        assert_eq!(signed_diff_7bit(127, 0), -1);
+        assert_eq!(signed_diff_7bit(10, 5), 5);
+        assert_eq!(signed_diff_7bit(5, 10), -5);
+
+        // two's complement: up=1, down=127
+        assert_eq!(relative_clicks(1, 1, 127), 1.0);
+        assert_eq!(relative_clicks(2, 1, 127), 2.0);
+        assert_eq!(relative_clicks(127, 1, 127), -1.0);
+        assert_eq!(relative_clicks(126, 1, 127), -2.0);
+        assert_eq!(relative_clicks(0, 1, 127), 0.0);
+        assert_eq!(relative_clicks(64, 1, 127), 0.0);
+
+        // offset binary: up=1, down=65
+        assert_eq!(relative_clicks(1, 1, 65), 1.0);
+        assert_eq!(relative_clicks(2, 1, 65), 2.0);
+        assert_eq!(relative_clicks(65, 1, 65), -1.0);
+        assert_eq!(relative_clicks(66, 1, 65), -2.0);
+        assert_eq!(relative_clicks(64, 1, 65), 0.0);
+    }
+
+    #[test]
+    fn delta_fraction_moves_smoothly() {
+        use crate::config::DeltaConfig;
+        let d = DeltaConfig {
+            up: Some(1),
+            down: Some(127),
+            ..Default::default()
+        };
+        let mut v = 0.5f32;
+        // turning one click "up" 10 times: +10/127
+        for _ in 0..10 {
+            v = delta_fraction(v, 1, None, &d);
+        }
+        assert!((v - (0.5 + 10.0 / 127.0)).abs() < 1e-4, "v={v}");
+        // turning down 20 times: -20/127
+        for _ in 0..20 {
+            v = delta_fraction(v, 127, None, &d);
+        }
+        assert!((v - (0.5 - 10.0 / 127.0)).abs() < 1e-4, "v={v}");
+
+        // absolute endless mode: values 10 -> 11 -> 12 = +2 steps
+        let a = DeltaConfig {
+            up: Some(1),
+            down: Some(65),
+            mode: Some("absolute".into()),
+            ..Default::default()
+        };
+        let v1 = delta_fraction(0.5, 11, Some(10), &a);
+        let v2 = delta_fraction(v1, 12, Some(11), &a);
+        assert!((v2 - (0.5 + 2.0 / 127.0)).abs() < 1e-4, "v2={v2}");
+        // wrap 127 -> 0 is +1
+        let vw = delta_fraction(0.5, 0, Some(127), &a);
+        assert!((vw - (0.5 + 1.0 / 127.0)).abs() < 1e-4, "vw={vw}");
+    }
+
+    #[test]
+    fn auto_detects_absolute_endless_encoder() {
+        let t0 = Instant::now();
+        let mut st = AutoFaderState::default();
+        let mut last = 10u16;
+        for v in 11..=127u16 {
+            auto_fader_step(&mut st, last, v, t0);
+            last = v;
+        }
+        assert_eq!(st.mode, AutoFaderMode::Absolute);
+        auto_fader_step(&mut st, last, 0, t0); // wrap 1: 127 -> 0
+        last = 0;
+        for v in 1..=127u16 {
+            auto_fader_step(&mut st, last, v, t0);
+            last = v;
+        }
+        assert_eq!(st.mode, AutoFaderMode::Absolute);
+        auto_fader_step(&mut st, last, 0, t0); // wrap 2
+        assert_eq!(st.mode, AutoFaderMode::Endless);
+    }
+
+    #[test]
+    fn auto_detects_relative_encoder() {
+        let t0 = Instant::now();
+        let seq = [1u16, 65, 1, 65, 1, 65, 1];
+        let mut st = AutoFaderState::default();
+        for i in 1..seq.len() {
+            auto_fader_step(&mut st, seq[i - 1], seq[i], t0);
+        }
+        assert_eq!(st.mode, AutoFaderMode::Relative);
+        assert_eq!(st.up, 1);
+        assert_eq!(st.down, 65);
     }
 }

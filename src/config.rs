@@ -262,6 +262,7 @@ pub struct UserSettingsFile {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default, PartialEq)]
+#[serde(rename_all = "camelCase")]
 pub struct DeltaConfig {
     #[serde(default)]
     pub up: Option<u16>,
@@ -273,6 +274,10 @@ pub struct DeltaConfig {
     pub up_direction: Option<String>,
     #[serde(default)]
     pub down_direction: Option<String>,
+    /// "relative" (default: encoder sends up/down marker values like 1 and 65)
+    /// or "absolute" (endless encoder sending an absolute 0–127 position).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<String>,
     #[serde(flatten)]
     pub extra: Extra,
 }

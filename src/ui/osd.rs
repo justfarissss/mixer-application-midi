@@ -96,9 +96,10 @@ fn draw(ui: &mut egui::Ui, osd: &OsdMessage) {
         let state: &mut (u64, f32, Instant) =
             d.get_temp_mut_or_insert_with(bar_id, || (osd.seq, target_fraction, now));
         if state.0 != osd.seq {
-            // New event: keep the current visual level as the starting point for the lerp.
+            // New event: keep the current visual level as the starting point for the
+            // lerp, but do NOT reset the clock (the bar must keep moving while
+            // events arrive rapidly, e.g. while turning a knob).
             state.0 = osd.seq;
-            state.2 = now;
         }
         let dt = now.saturating_duration_since(state.2).as_secs_f32().clamp(0.0, 0.1);
         state.2 = now;

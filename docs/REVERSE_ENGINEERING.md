@@ -364,32 +364,36 @@ The Core log (`%APPDATA%\midi-mixer-app\logs\main.log`) was flooded with
 
 ```
 cargo test
-running 39 tests
+running 43 tests
 test autostart::tests::run_command_starts_minimised ... ok
 test config::tests::assignment_roundtrip ... ok
-test config::tests::curve_defaults ... ok
 test config::tests::extra_inputs_roundtrip ... ok
-test config::tests::path_keys ... ok
-test config::tests::no_bundled_presets ... ok
-test config::tests::preserves_unknown_fields ... ok
-test engine::tests::control_matching ... ok
 test engine::tests::rebind_does_not_cross_discord_and_canary ... ok
-test i18n::tests::format_placeholders ... ok
-test engine::tests::volume_curve ... ok
-test engine::tests::rebind_matches_normalised_discord_path ... ok
-test i18n::tests::english_is_default_and_identity ... ok
-test midi_msg::tests::parse_note_on_off ... ok
-test i18n::tests::indonesian_lookup ... ok
+test config::tests::curve_defaults ... ok
+test config::tests::preserves_unknown_fields ... ok
+test config::tests::no_bundled_presets ... ok
+test engine::tests::auto_detects_absolute_endless_encoder ... ok
+test engine::tests::auto_detects_relative_encoder ... ok
+test engine::tests::control_matching ... ok
 test engine::tests::dedupe_merges_same_exe ... ok
+test engine::tests::delta_fraction_moves_smoothly ... ok
+test config::tests::path_keys ... ok
+test engine::tests::rebind_skips_when_path_already_live ... ok
+test engine::tests::signed_diff_and_relative_clicks ... ok
+test engine::tests::volume_curve ... ok
+test i18n::tests::english_is_default_and_identity ... ok
+test i18n::tests::format_placeholders ... ok
+test i18n::tests::indonesian_lookup ... ok
+test engine::tests::rebind_matches_normalised_discord_path ... ok
 test i18n::tests::language_codes ... ok
 test midi_msg::tests::config_names_roundtrip ... ok
 test midi_msg::tests::encode_cc ... ok
-test midi_msg::tests::parse_program_and_aftertouch ... ok
-test engine::tests::rebind_skips_when_path_already_live ... ok
 test midi_msg::tests::parse_cc ... ok
+test midi_msg::tests::parse_note_on_off ... ok
+test midi_msg::tests::parse_pitch ... ok
+test midi_msg::tests::parse_program_and_aftertouch ... ok
 test midi_msg::tests::sysex_is_ignored ... ok
 test ui::control::tests::midi_summary_formats ... ok
-test midi_msg::tests::parse_pitch ... ok
 test ui::control::tests::usage_summary_merges_group_roles_and_action ... ok
 test ui::profiles::tests::assignment_rows_merge_devices_by_id ... ok
 test ui::profiles::tests::controller_name_from_port ... ok
@@ -397,14 +401,14 @@ test ulid::tests::encode_known_value ... ok
 test ulid::tests::ulid_format ... ok
 test ui::profiles::tests::assignment_rows_merge_duplicate_exe_paths ... ok
 test updater::tests::draft_and_prerelease_are_ignored ... ok
-test updater::tests::release_json_parsing ... ok
 test updater::tests::sha256_known_value ... ok
-test updater::tests::tag_parsing ... ok
 test updater::tests::url_splitting ... ok
 test updater::tests::version_comparison ... ok
+test updater::tests::release_json_parsing ... ok
+test updater::tests::tag_parsing ... ok
 test config::tests::custom_profile_roundtrip ... ok
 test audio::tests::can_enumerate_audio ... ok
-test result: ok. 39 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+test result: ok. 43 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
 ```
 
 ### 6.2 Live WASAPI self-test (`midi-mixer-rs.exe --selftest`, release build)
@@ -450,15 +454,15 @@ Other window-behaviour checks (with `user32` enumeration):
 ### 6.4 Performance measurements (release build)
 
 ```
-release exe: 7,794,688 bytes (7.43 MB)
-hidden (--minimised), no MIDI input: working_set=78.5MB private=74.3MB cpu_avg=1.41%
-hidden (--minimised), active profile: working_set=79MB private=75.8MB cpu_avg=3.28%
-UI visible, Profiles page (30 fps):   working_set=90MB private=87.8MB cpu_avg=13.12%
-UI visible, Control page (30 fps):    working_set=88.6MB private=87.4MB cpu_avg=7.66%
-UI visible, Live mixer (60 fps):      working_set=86MB private=82.8MB cpu_avg=19.22%
+release exe: 7,807,488 bytes (7.45 MB)
+hidden (--minimised), no MIDI input: working_set=78.6MB private=74.2MB cpu_avg=2.81%
+hidden (--minimised), active profile: working_set=79MB private=75.4MB cpu_avg=4.06%
+UI visible, Profiles page (30 fps):   working_set=90.1MB private=87.8MB cpu_avg=14.69%
+UI visible, Control page (30 fps):    working_set=88.8MB private=86.5MB cpu_avg=6.25%
+UI visible, Live mixer (60 fps):      working_set=85.4MB private=82.4MB cpu_avg=18.28%
 ```
 
-Measured on v1.3.0 (Mixer Application MIDI) while the original Electron app was still running in the
+Measured on v1.3.1 (Mixer Application MIDI) while the original Electron app was still running in the
 background. Peak meters and the OSD run at 60 fps while visible (the user asked for smoother
 visuals even at the cost of some GPU/CPU); Profiles and Control run at 30 fps, Settings and About
 at 10 fps.
@@ -827,3 +831,68 @@ update available: false
 - Screenshots reviewed: Profiles / Control / Live mixer / Settings / About in dark + light theme,
   English + Bahasa Indonesia.
 - Release exe: 7,794,688 bytes (7.43 MB).
+
+## 10. Fourth round (v1.3.1): OSD while minimized + knob / endless encoder fix
+
+### 10.1 OSD did not appear when the window was minimized
+
+- **Cause**: `eframe` only calls `App::logic` (not `App::ui`) while the root window is not
+  painted – this happens when the window is hidden in the tray (`self.hidden = true`) **and also
+  when it is minimized to the taskbar** (the minimize button, `IsIconic`). `logic()` only sent
+  `ViewportCommand::RequestPaintWhileHidden` when `self.hidden && self.osd_active()`, so a
+  taskbar-minimized window never produced the OSD viewport.
+  Reproduced: `ShowWindow(hwnd, SW_MINIMIZE)` → inject MIDI → no OSD window appeared.
+- **Fix** (`src/app.rs`):
+  - `logic()` now sends `RequestPaintWhileHidden` + `request_repaint_after(16 ms)` whenever the
+    OSD is active, regardless of why the main window is not painted;
+  - `ui()` treats `self.hidden || ctx.input(|i| i.viewport().minimized.unwrap_or(false))` as
+    "suppressed": the main UI and toasts are skipped, but the OSD viewport is still rendered and
+    keeps requesting `RequestPaintWhileHidden` while it is active.
+- **Verified**: main window minimized (`iconic=True`, window at `-32000,-32000`), MIDI injected →
+  `vis=True 'Mixer Application MIDI OSD' 24,24 340x84`, main window stays minimized; OSD closes
+  again after 1.9 s.
+
+### 10.2 Knob / endless encoder made the volume jump up and down
+
+- **Cause**: the M-VAVE SMC-PAD has 8 endless encoders. A profile fader mapped to an encoder CC
+  receives the encoder's absolute 0–127 position (factory default), which wraps from 127 to 0;
+  `volume = (value/127)^curve` therefore swept the volume from 100 % back to 0 % on every wrap
+  ("ngecil–gede"), and the OSD bar + percentage jumped with it.
+  In addition, the "Infinite rotary" (`delta`) path had these defects:
+  - `DeltaConfig` did not use `#[serde(rename_all = "camelCase")]`, so `upDirection` /
+    `downDirection` from the original preset files were ignored;
+  - the magnitude was computed as `distance-to-marker / 127 * steps` with default `steps = 1`, so
+    the "Steps" field (default 127, one original preset uses 74) multiplied a per-message step
+    instead of describing the number of steps of the encoder;
+  - the marker distance did not handle the two common relative conventions
+    (two's complement `up=1, down=127` and offset binary `up=1, down=65`) correctly.
+- **Fixes**:
+  - `DeltaConfig` now has camelCase serde and a new optional `mode` field:
+    `"relative"` (default) or `"absolute"`.
+  - `relative_clicks(raw, up, down)`: exact marker values give ±1; otherwise the magnitude is the
+    distance to the nearest marker + 1 (works for `up=1/down=127` and `up=1/down=65`); value 0 is
+    ignored and 64 is the centre in offset-binary mode.
+  - `delta_fraction(prev, raw, last_raw, delta)`: in `"absolute"` mode the signed difference
+    between consecutive 0–127 positions is used (`signed_diff_7bit`, wrap-safe);
+    `steps` is the total number of steps across the full range (default 127).
+  - The UI (Control page → Fader options) lets you choose *Relative* or *Absolute endless* when
+    *Infinite rotary* is enabled; *Steps* shows 127 by default.
+  - **Automatic detection for plain faders** (`auto_fader_step` in `src/engine.rs`): every fader
+    control without `delta` is watched. Two wrap-arounds (≥ 96 ↔ ≤ 31) within 30 s switch that
+    control to *Endless* (relative movement, 1/127 per raw step) and a repeated pair of far-apart
+    marker values (e.g. 1 and 65, or 1 and 127) switches it to *Relative* with those markers.
+    The mode is session-only and logged, e.g.
+    `Auto-detected endless encoder (0-127 position) on "CH 1": using relative movement`.
+  - OSD bar smoothing no longer resets its clock when a new MIDI event arrives
+    (`src/ui/osd.rs`), so the bar keeps moving smoothly even while messages arrive faster than
+    the frame rate.
+- **Tests**: `engine::tests::signed_diff_and_relative_clicks`,
+  `engine::tests::delta_fraction_moves_smoothly`,
+  `engine::tests::auto_detects_absolute_endless_encoder`,
+  `engine::tests::auto_detects_relative_encoder` (plus the existing
+  `config::tests::extra_inputs_roundtrip` etc.).
+- **Verified**: a test profile with a plain fader on CC 32 assigned to Chrome received
+  `0..127`, `0`, `1..127`, `0`, `127`, `126`, `125`. The log showed
+  `Auto-detected endless encoder (0-127 position) on "CH 1": using relative movement` and the
+  resulting Chrome volume was `0.953` = `(124/127)^2` (curve 2) – i.e. the wrap and the
+  following down-steps moved the volume smoothly instead of jumping to 0 % / 100 %.

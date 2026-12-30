@@ -226,6 +226,13 @@ fn translate_id(key: &str) -> Option<&'static str> {
             => "Gerakkan fader / tekan tombol di perangkat MIDI-mu sekarang.",
         "Fader options" => "Opsi fader",
         "Infinite rotary (relative encoder)" => "Rotary tanpa batas (encoder relatif)",
+        "Encoder" => "Encoder",
+        "Relative" => "Relatif",
+        "Absolute endless" => "Absolut (0–127)",
+        "Absolute endless: the encoder sends an absolute 0–127 position; the movement between messages changes the volume."
+            => "Absolut (0–127): encoder mengirim posisi absolut 0–127; pergerakan antar pesan yang mengubah volume.",
+        "Relative: the encoder sends up/down marker values (use Learn up / Learn down to capture them)."
+            => "Relatif: encoder mengirim nilai penanda naik/turun (pakai Learn up / Learn down untuk menangkapnya).",
         "Up" => "Naik",
         "Down" => "Turun",
         "Steps" => "Langkah",

@@ -484,6 +484,34 @@ pub fn show(ui: &mut Ui, st: &mut UiState, snap: &Snapshot, eng: &EngineHandle) 
                             if let Some(d) = c.delta.as_mut() {
                                 ui.horizontal_wrapped(|ui| {
                                     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+                                    let is_absolute = d.mode.as_deref() == Some("absolute");
+                                    ui.label(RichText::new(tr("Encoder")).size(11.5).color(c_muted()));
+                                    if tab(ui, tr("Relative"), !is_absolute, c_accent()).clicked()
+                                        && is_absolute
+                                    {
+                                        d.mode = None;
+                                        changed = true;
+                                    }
+                                    if tab(ui, tr("Absolute endless"), is_absolute, c_accent()).clicked()
+                                        && !is_absolute
+                                    {
+                                        d.mode = Some("absolute".into());
+                                        changed = true;
+                                    }
+                                });
+                                if d.mode.as_deref() == Some("absolute") {
+                                    muted_wrapped(
+                                        ui,
+                                        tr("Absolute endless: the encoder sends an absolute 0–127 position; the movement between messages changes the volume."),
+                                    );
+                                } else {
+                                    muted_wrapped(
+                                        ui,
+                                        tr("Relative: the encoder sends up/down marker values (use Learn up / Learn down to capture them)."),
+                                    );
+                                }
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                                     ui.label(RichText::new(tr("Up")).size(11.5).color(c_muted()));
                                     let mut v = d.up.unwrap_or(1) as i32;
                                     if ui.add(egui::DragValue::new(&mut v).range(0..=127)).changed() {
@@ -503,7 +531,7 @@ pub fn show(ui: &mut Ui, st: &mut UiState, snap: &Snapshot, eng: &EngineHandle) 
                                         start_learn = Some(LearnTarget::DeltaDown);
                                     }
                                     ui.label(RichText::new(tr("Steps")).size(11.5).color(c_muted()));
-                                    let mut v = d.steps.unwrap_or(1) as i32;
+                                    let mut v = d.steps.unwrap_or(127) as i32;
                                     if ui.add(egui::DragValue::new(&mut v).range(1..=127)).changed() {
                                         d.steps = Some(v.clamp(1, 127) as u16);
                                         changed = true;

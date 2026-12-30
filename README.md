@@ -87,9 +87,14 @@ Behaviour replicated exactly and verified by injecting MIDI into the original ap
 
 - Any MIDI input/output device; several inputs per profile (`+ Extra input`,
   stored as `extraInputs` in the profile JSON) and several profiles active at once.
-- Faders (absolute or infinite rotary/relative), buttons (push value, velocity
-  sensitive, automatic indicator), indicators/LEDs (min/max range, automatic
-  indicator, test value), peak meter indicators.
+- Faders (absolute, **infinite rotary** in *Relative* or *Absolute endless (0–127)* mode),
+  buttons (push value, velocity sensitive, automatic indicator), indicators/LEDs
+  (min/max range, automatic indicator, test value), peak meter indicators.
+- **Automatic encoder detection** – a plain fader that receives endless-encoder data is
+  detected automatically: an absolute 0–127 endless encoder (the factory default of the
+  M-VAVE SMC-PAD knobs) is switched to relative movement after two wrap-arounds, and a
+  relative marker encoder (values such as 1/65 or 1/127) is detected from its repeated
+  values. Turn the knob and the volume follows smoothly up/down instead of jumping.
 - MIDI learn for command/channel/number and for rotary up/down values.
 - MIDI passthru to another output port.
 - Auto reconnect: a USB/Bluetooth controller that disconnects and comes back is
@@ -121,7 +126,8 @@ Behaviour replicated exactly and verified by injecting MIDI into the original ap
   MIDI auto-load & passthru, startup, updates and log viewer.
 - **About** – identity, credits, plus/minus, data paths and diagnostics.
 - **OSD** overlay: transparent, click-through, smooth fade/slide animation and a
-  smoothed volume bar, shown on volume/mute changes; real monitor names from EDID
+  smoothed volume bar, shown on volume/mute changes – also while the main window is
+  hidden in the tray **or minimized to the taskbar**; real monitor names from EDID
   (`VG249QM5A`, `DELL U2412M`, `24G2W1G5`, …).
 - **System tray**: close button hides to tray; tray menu *Open Mixer Application MIDI*,
   *Restart*, *Quit*; `--minimised` starts hidden.
@@ -215,8 +221,10 @@ shortcut and the Run entry; the config folder is kept).
 2. Click the row, then press **Learn control** while moving the fader / pressing the
    pad on your controller. The MIDI command, channel and number are filled in.
 3. Optional per type:
-   - *Fader*: infinite rotary (relative encoder) with up/down values and steps,
-     direction inversion.
+   - *Fader*: infinite rotary (relative encoder) with up/down values, *Relative* or
+     *Absolute endless (0–127)* encoder type, steps (total steps across the full range,
+     default 127) and direction inversion. Plain faders are auto-detected when they
+     behave like an endless encoder.
    - *Button*: push value, velocity sensitive, automatic indicator.
    - *Indicator*: min/max output value, test value, send test value.
    - *Button action*: Media Play/Pause/Stop/Next/Previous, Run file,
