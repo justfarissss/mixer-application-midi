@@ -1,35 +1,37 @@
-# Mixer Application MIDI (MAM) v1.3.2
+# Mixer Application MIDI (MAM) v1.4.0
 
 **Created by F4R1S** (https://github.com/justfarissss) · MIT License · Reverse engineered and rebuilt from MIDI Mixer 2.7.3 by Jack Williams (https://www.midi-mixer.com)
 
 ## Download
 
-Download **`mam.exe`** below and run it. It is a single portable executable.
+Download **`MAM-Setup.exe`** (recommended) or **`MAM.exe`** below.
 
-## What's new in 1.3.2
+- **`MAM-Setup.exe`** – installer: double-click it to open the installer window.
+- **`MAM.exe`** – portable executable; run it directly, or run `MAM.exe --install` for the installer.
 
-### Fixed: the OSD blinked when triggered rapidly by a MIDI controller
+## What's new in 1.4.0
 
-**Cause:** the OSD stored one timestamp (`shown_at`) on every volume/mute event and used it
-for both the 100 ms fade-in and the 1.9 s fade-out countdown. Turning a knob sends MIDI
-messages faster than the fade-in, so every message restarted the fade-in from fully transparent
-— the OSD appeared to blink between transparent and opaque while the knob moved.
+### Built-in installer and uninstaller (no separate setup tool needed)
 
-**Fix:** the OSD now tracks two timestamps:
-- `appeared_at` – start of the fade-in (kept while the OSD stays visible),
-- `last_event_at` – start of the fade-out countdown (updated on every event).
+MAM now installs itself:
 
-Rapid events only extend the visible time; the fade-in runs once per OSD session.
+- **`MAM.exe --install`** opens an installer window (and an exe named `*Setup*`/`*Installer*` does the same automatically).
+- Choose the **install location** (default `%LOCALAPPDATA%\Programs\MixerApplicationMIDI`; *Browse…* picks any folder, *Default* resets it).
+- Toggle **Start Menu shortcut**, **Desktop shortcut**, and **run after installing**.
+- The installer copies `mam.exe`, creates the shortcuts, registers MAM in Windows **Apps & features** (with an uninstaller) and sets auto-start (`Mixer Application MIDI`, `--minimised`, replacing old `MIDI Mixer` / `MIDI Mixer RS` entries).
+- Silent mode: `mam.exe --install --silent --dir "D:\Apps\MixerApplicationMIDI" [--no-shortcuts] [--run]`.
+- Uninstall: Windows Settings → Apps → Installed apps → Mixer Application MIDI, or `mam.exe --uninstall` / `mam.exe --uninstall --silent [--remove-config]`. Removes program files, shortcuts, auto-start entry and the Apps & features entry (config folder kept unless requested).
 
-Verified by injecting CC 33 every 120 ms for 3.6 s: the OSD captured during the burst is fully
-opaque and identical to the OSD after the burst (previously it was dim/transparent or missing).
+### Removed AI attribution
 
-### Also included (from 1.3.1)
+All references to AI tooling have been removed from the source, documentation, release notes and the GitHub repository. The sole contributor is F4R1S.
 
-- OSD now also appears while the main window is minimized to the taskbar (not only when hidden in the tray).
-- Endless encoder / knob fix: auto-detection of absolute endless encoders (0–127 position) and
-  relative marker encoders, corrected *Infinite rotary* decoding, *Encoder: Relative / Absolute endless*
-  selector, `steps` = total steps (default 127), smoother OSD bar.
+### Also included (from 1.3.x)
+
+- OSD no longer blinks when triggered rapidly by a MIDI controller (fade-in runs once per OSD session).
+- OSD appears while the main window is minimized to the taskbar.
+- Endless encoder / knob auto-detection and relative/absolute handling.
+- Dark/light theme, English/Bahasa Indonesia, GitHub Releases auto-update (always on).
 
 ## Credits
 
