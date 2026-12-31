@@ -222,6 +222,48 @@ pub fn find_pid_by_exe(path: &str) -> Option<u32> {
     }
 }
 
+/// Terminate all processes running from `path` (case-insensitive), except the
+/// current process. Returns the number of processes terminated.
+pub fn kill_process_by_exe(path: &str) -> usize {
+    use windows::Win32::System::Threading::{OpenProcess, TerminateProcess, PROCESS_TERMINATE};
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Process32FirstW, Process32NextW, PROCESSENTRY32W,
+        TH32CS_SNAPPROCESS,
+    };
+    let want = crate::config::path_key(path);
+    let mut killed = 0usize;
+    unsafe {
+        let snap = match CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) {
+            Ok(s) => s,
+            Err(_) => return 0,
+        };
+        let mut entry: PROCESSENTRY32W = std::mem::zeroed();
+        entry.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        if Process32FirstW(snap, &mut entry).is_ok() {
+            loop {
+                let pid = entry.th32ProcessID;
+                if pid != 0 && pid != std::process::id() {
+                    if let Some(exe) = process_exe(pid) {
+                        if crate::config::path_key(&exe) == want {
+                            if let Ok(h) = OpenProcess(PROCESS_TERMINATE, false, pid) {
+                                if TerminateProcess(h, 0).is_ok() {
+                                    killed += 1;
+                                }
+                                let _ = windows::Win32::Foundation::CloseHandle(h);
+                            }
+                        }
+                    }
+                }
+                if Process32NextW(snap, &mut entry).is_err() {
+                    break;
+                }
+            }
+        }
+        let _ = windows::Win32::Foundation::CloseHandle(snap);
+    }
+    killed
+}
+
 /// If the app is running, bring its window to the foreground; otherwise start it.
 pub fn focus_or_run(path: &str) -> Result<(), String> {
     if let Some(pid) = find_pid_by_exe(path) {

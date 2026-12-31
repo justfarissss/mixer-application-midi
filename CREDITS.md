@@ -5,15 +5,6 @@
 - **F4R1S** — [github.com/justfarissss](https://github.com/justfarissss)
   Creator of **Mixer Application MIDI (MAM)**, author and maintainer.
 
-## AI Contribution
-
-- **OpenCode** (AI coding agent) — AI pair programmer and contributor.
-  OpenCode reverse engineered the original MIDI Mixer 2.7.3 Electron/.NET application and
-  wrote the native Rust rebuild: audio engine (WASAPI), MIDI engine (midir), egui interface,
-  dark/light theme, English/Indonesian translations, GitHub Releases auto-updater, tests and
-  documentation. **This project is AI-generated code, guided, reviewed and maintained by
-  F4R1S.**
-
 ## Original Software (Reverse Engineered)
 
 - **MIDI Mixer 2.7.3** by Jack Williams —

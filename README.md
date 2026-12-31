@@ -2,7 +2,6 @@
 
 **Created by F4R1S** · [github.com/justfarissss](https://github.com/justfarissss)
 · Repository: [github.com/justfarissss/mixer-application-midi](https://github.com/justfarissss/mixer-application-midi)
-· **AI contribution: OpenCode (AI coding agent)**
 · License: MIT
 
 > A lightweight, native **Rust** reimplementation of **MIDI Mixer 2.7.3**
@@ -156,23 +155,52 @@ Behaviour replicated exactly and verified by injecting MIDI into the original ap
 
 ## Installation
 
-### Option A – download the release (recommended)
+### Option A – the installer (recommended)
 
-1. Download **`MAM.exe`** from
-   [GitHub Releases](https://github.com/justfarissss/mixer-application-midi/releases/latest).
-2. Put it anywhere, e.g. `%LOCALAPPDATA%\Programs\mixer-application-midi\MAM.exe`,
-   and run it. Or run the helper script from the repository:
-   ```powershell
-   powershell -ExecutionPolicy Bypass -File .\install.ps1
-   ```
-   (copies the exe to `%LOCALAPPDATA%\Programs\mixer-application-midi\mam.exe`
-   and creates a Start Menu shortcut).
-3. On first start MAM reads your existing MIDI Mixer configuration from
-   `%APPDATA%\midi-mixer-app` (if any) and registers its auto-start entry.
-4. Because the default is to start minimised, the window may open in the system tray:
-   click the tray icon (or run `MAM.exe` again) to show it.
+1. Download **`MAM-Setup.exe`** from
+   [GitHub Releases](https://github.com/justfarissss/mixer-application-midi/releases/latest)
+   and run it (or run `MAM.exe --install`).
+2. The installer window lets you:
+   - choose the **install location** (default:
+     `%LOCALAPPDATA%\Programs\MixerApplicationMIDI`, the *Browse…* button picks any folder,
+     *Default* resets it),
+   - decide whether to create a **Start Menu shortcut** and a **Desktop shortcut**,
+   - decide whether to **run Mixer Application MIDI right after installing**.
+3. The installer copies `mam.exe` to the chosen folder, creates the shortcuts, registers
+   the app in Windows **“Apps & features”** (with an uninstaller) and registers the auto-start
+   entry (`Mixer Application MIDI`, started with `--minimised`, replacing old
+   `MIDI Mixer` / `MIDI Mixer RS` entries).
+4. On first start MAM reads your existing MIDI Mixer configuration from
+   `%APPDATA%\midi-mixer-app` (if any).
+5. Because the default is to start minimised, the window may open in the system tray:
+   click the tray icon (or run `mam.exe` again) to show it.
 
-### Option B – build from source
+The installer can also be used without UI:
+
+```powershell
+mam.exe --install --silent --dir "D:\Apps\MixerApplicationMIDI" [--no-shortcuts] [--run]
+```
+
+Uninstall from Windows **Settings → Apps → Installed apps → Mixer Application MIDI**
+(or run `mam.exe --uninstall`, or `mam.exe --uninstall --silent [--remove-config]`).
+The uninstaller removes the program files, shortcuts, auto-start entry and the “Apps & features”
+entry; the config folder is kept unless *“Also delete settings and profiles”* is checked.
+
+### Option B – portable executable
+
+Download **`MAM.exe`** from GitHub Releases and run it directly from any folder.
+It uses the same configuration and works exactly like the installed version.
+
+The repository also contains a script helper:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+(copies the exe to `%LOCALAPPDATA%\Programs\mixer-application-midi\mam.exe`
+and creates a Start Menu shortcut).
+
+### Option C – build from source
 
 Requirements: Rust stable (`x86_64-pc-windows-msvc`) and Visual Studio Build Tools
 (MSVC linker + Windows SDK `rc.exe` for the icon/version resources).
@@ -199,8 +227,8 @@ cargo test
    (`Mixer Application MIDI`, started with `--minimised`).
 4. Uninstall the original MIDI Mixer if you no longer need it.
 
-To remove MAM again: `uninstall.ps1` (removes the installed folder, the Start Menu
-shortcut and the Run entry; the config folder is kept).
+To remove MAM again: Windows **Settings → Apps → Installed apps → Mixer Application MIDI**
+(or `mam.exe --uninstall`), or `uninstall.ps1`.
 
 ---
 
@@ -317,10 +345,18 @@ shortcut and the Run entry; the config folder is kept).
 ```
 mam.exe [--minimised]
   --minimised        start hidden in the system tray
+  --show              force the main window to be visible (ignore Start minimised)
+  --install           open the installer window (also automatic for MAM-Setup.exe)
+  --install --silent --dir <folder> [--no-shortcuts] [--run]
+                      install without UI
+  --uninstall         open the uninstaller window
+  --uninstall --silent [--remove-config]
+                      uninstall without UI
   --dump-config      print the loaded configuration and exit
   --dump-audio       print the current audio sessions / devices and exit
   --dump-midi        print the available MIDI ports and exit
   --dump-monitors    print the monitors (with real EDID names) and exit
+  --check-update    check GitHub Releases for the latest version and exit
   --selftest         live WASAPI self-test (volume/mute/curve/default device)
   --version           print the version
   --help              show help
@@ -334,6 +370,8 @@ CLI output is printed to stdout – run from a terminal or redirect it.
 - Profiles (controller presets): `%APPDATA%\midi-mixer-app\profiles\<id>\spec.json`
 - Log: `%APPDATA%\midi-mixer-app\logs\mam.log` (rotated to `mam.old.log` at 2 MB)
 - Update cache: `%LOCALAPPDATA%\MixerApplicationMIDI\update\`
+- Default install folder (installer): `%LOCALAPPDATA%\Programs\MixerApplicationMIDI`
+- Installed program entry: `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\MixerApplicationMIDI`
 - Auto-start: `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
   value `Mixer Application MIDI` = `"<exe>" --minimised`
 
@@ -367,6 +405,8 @@ All other keys are the original MIDI Mixer keys and are preserved untouched.
 ```
 src/
   main.rs          entry point, CLI, single instance, auto-start, startup update
+  installer.rs     installer & uninstaller UI (egui) + silent install/uninstall,
+                    shortcuts, "Apps & features" registry entry
   app.rs           eframe::App: navigation, tray, window, OSD viewport, update banner, toasts
   i18n.rs          English/Indonesian translations (English strings are the keys)
   updater.rs       GitHub Releases check/download/verify/apply (WinHTTP + sha2)
@@ -378,7 +418,7 @@ src/
   midi_msg.rs      MIDI message parsing/encoding and command names
   actions.rs       media keys, key combinations, run file, window focus
   autostart.rs     HKCU Run key (Mixer Application MIDI + --minimised, legacy cleanup)
-  file_dialog.rs   native file picker (IFileOpenDialog)
+  file_dialog.rs   native file / folder picker (IFileOpenDialog)
   icon.rs           embedded application icon (assets/icon.png)
   monitors.rs       monitor list + real monitor names (QueryDisplayConfig / EDID)
   keys.rs           egui key <-> Windows virtual-key mapping
@@ -392,8 +432,11 @@ assets/icon.ico    multi-size icon for the Windows exe resource (build.rs / winr
 examples/make_icon.rs  icon generator (signed distance fields → PNG + ICO)
 tools/ildump.py    IL disassembler used to analyse MIDI Mixer Core.dll
 docs/REVERSE_ENGINEERING.md  full reverse engineering notes and verification evidence
+CREDITS.md          credits
+LICENSE              MIT license
 install.ps1 / uninstall.ps1
 dist/MAM.exe        latest release build
+dist/MAM-Setup.exe  installer build (same binary, opens the installer)
 ```
 
 ## Releasing an update (for the maintainer)
@@ -403,23 +446,23 @@ The updater reads the **latest published GitHub Release** of
 
 1. Bump `version` in `Cargo.toml`.
 2. `cargo build --release`
-3. Create a GitHub release whose tag is the version (e.g. `v1.3.1`) and attach the
-   built executable as **`MAM.exe`**. GitHub's asset `digest` (sha256) is verified by
-   the app when present.
+3. Create a GitHub release whose tag is the version (e.g. `v1.4.1`) and attach the
+   built executable as **`MAM.exe`** (the updater downloads this asset). Optionally
+   attach the same file as **`MAM-Setup.exe`** for new installations. GitHub's asset
+   `digest` (sha256) is verified by the app when present.
 4. Connected installations pick it up automatically: silently at the next startup,
    or via the Update now / Later banner while running.
 
 Example:
 
 ```powershell
-gh release create v1.3.1 .\target\release\mam.exe#MAM.exe --title "MAM 1.3.1" --notes "What changed…"
+Copy-Item .\target\release\mam.exe .\target\release\MAM-Setup.exe
+gh release create v1.4.1 ".\target\release\mam.exe#MAM.exe" ".\target\release\MAM-Setup.exe#MAM-Setup.exe" --title "MAM 1.4.1" --notes "What changed…"
 ```
 
 ## Credits & licence
 
 - **Creator / author**: F4R1S – [github.com/justfarissss](https://github.com/justfarissss)
-- **AI contribution**: OpenCode (AI coding agent) – reverse engineering, rebuild and
-  documentation
 - **Original software reverse engineered**: MIDI Mixer 2.7.3 by Jack Williams –
   [midi-mixer.com](https://www.midi-mixer.com), [github.com/midi-mixer](https://github.com/midi-mixer)
 - **License**: MIT - see [`LICENSE`](LICENSE). Third-party crates keep their own

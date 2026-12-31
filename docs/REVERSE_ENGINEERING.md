@@ -626,7 +626,7 @@ The dropdown shows `VG249QM5A (1920×1080) · primary`, `DELL U2412M (1200×1920
 ### 7.8 Credits and GitHub
 
 - `LICENSE` (MIT) and `README.md` credit: **Created by F4R1S** (github.com/justfarissss),
-  **AI contribution: OpenCode (AI coding agent)**, reverse engineered from MIDI Mixer 2.7.3 by
+  reverse engineered from MIDI Mixer 2.7.3 by
   Jack Williams.
 - The About page lists the same credits plus a plus/minus comparison.
 - Repository: `https://github.com/justfarissss/midi-mixer-rs`.
@@ -822,8 +822,8 @@ update available: false
   list, installation, step-by-step usage, plus/minus table, comparison with other tools, CLI,
   config format, project structure, credits and the release procedure for the auto-updater.
 - Credits everywhere (README, About page, release notes, repo description):
-  *Created by F4R1S (github.com/justfarissss)*, *AI contribution: OpenCode (AI coding agent)*,
-  *reverse engineered from MIDI Mixer 2.7.3 by Jack Williams (midi-mixer.com)*.
+  *Created by F4R1S (github.com/justfarissss)*, *reverse engineered from MIDI Mixer 2.7.3 by
+  Jack Williams (midi-mixer.com)*.
 
 ### 9.5 Verification for v1.3.0
 

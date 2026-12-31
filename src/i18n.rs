@@ -385,9 +385,8 @@ fn translate_id(key: &str) -> Option<&'static str> {
         "Lightweight native Rust reimplementation of MIDI Mixer v{}: one small executable, no Electron, no .NET helper, no telemetry."
             => "Reimplementasi Rust native yang ringan dari MIDI Mixer v{}: satu executable kecil, tanpa Electron, tanpa helper .NET, tanpa telemetri.",
         "Created by" => "Dibuat oleh",
-        "Built with" => "Dibangun dengan",
-        "(AI coding agent) – reverse engineered from MIDI Mixer 2.7.3 by Jack Williams (midi-mixer.com), rebuilt in Rust with egui + WASAPI + midir."
-            => "(AI coding agent) – di-reverse engineer dari MIDI Mixer 2.7.3 karya Jack Williams (midi-mixer.com), dibangun ulang dalam Rust dengan egui + WASAPI + midir.",
+        "Reverse engineered from MIDI Mixer 2.7.3 by Jack Williams (midi-mixer.com), rebuilt in Rust with egui + WASAPI + midir."
+            => "Di-reverse engineer dari MIDI Mixer 2.7.3 karya Jack Williams (midi-mixer.com), dibangun ulang dalam Rust dengan egui + WASAPI + midir.",
         "Plus (advantages)" => "Plus (kelebihan)",
         "Minus (limitations)" => "Minus (kekurangan)",
         "Data & configuration" => "Data & konfigurasi",

@@ -51,11 +51,9 @@ pub fn show(ui: &mut Ui, _st: &mut UiState, snap: &Snapshot, eng: &EngineHandle)
                     );
                 });
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(tr("Built with")).size(11.5).color(c_muted()));
-                    ui.label(RichText::new("OpenCode").strong().color(c_text()));
                     ui.label(
                         RichText::new(tr(
-                            "(AI coding agent) – reverse engineered from MIDI Mixer 2.7.3 by Jack Williams (midi-mixer.com), rebuilt in Rust with egui + WASAPI + midir.",
+                            "Reverse engineered from MIDI Mixer 2.7.3 by Jack Williams (midi-mixer.com), rebuilt in Rust with egui + WASAPI + midir.",
                         ))
                         .size(11.5)
                         .color(c_muted()),

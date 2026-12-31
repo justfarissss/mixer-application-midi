@@ -1,5 +1,5 @@
 //! Mixer Application MIDI (MAM) – lightweight native Rust reimplementation of
-//! MIDI Mixer 2.7.3. Created by F4R1S, AI contribution: OpenCode.
+//! MIDI Mixer 2.7.3. Created by F4R1S (https://github.com/justfarissss).
 //!
 //! Updates are delivered through GitHub Releases (online), there is no
 //! telemetry and no connection to the original MIDI Mixer servers.
@@ -16,6 +16,7 @@ mod engine;
 mod file_dialog;
 mod i18n;
 mod icon;
+mod installer;
 mod keys;
 mod logging;
 mod midi;
@@ -33,13 +34,20 @@ fn print_help() {
     println!(
         "{APP_NAME} ({}) {APP_VERSION}
 Lightweight native Rust reimplementation of MIDI Mixer 2.7.3 (auto-updates from GitHub Releases, no telemetry).
-Created by F4R1S – AI contribution: OpenCode.
+Created by F4R1S (https://github.com/justfarissss).
 
 USAGE:
   mam.exe [OPTIONS]
 
 OPTIONS:
   --minimised         Start hidden in the system tray
+  --show               Force the main window to be visible (ignore Start minimised)
+  --install            Open the installer window (also automatic for MAM-Setup.exe)
+  --install --silent --dir <folder> [--no-shortcuts] [--run]
+                       Install without UI
+  --uninstall          Open the uninstaller window
+  --uninstall --silent [--remove-config]
+                       Uninstall without UI
   --dump-config       Print the loaded configuration and exit
   --dump-audio        Print the current audio sessions / devices and exit
   --dump-midi         Print the available MIDI ports and exit
@@ -245,6 +253,16 @@ fn attach_console_for_cli() {
     }
 }
 
+/// True when the executable itself is named like a setup program
+/// (`MAM-Setup.exe`, `Mixer Application MIDI Setup.exe`, `…installer….exe`).
+fn is_setup_exe() -> bool {
+    std::env::current_exe()
+        .ok()
+        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_lowercase()))
+        .map(|n| installer::is_setup_name(&n))
+        .unwrap_or(false)
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     let is_cli = args.iter().skip(1).any(|a| {
@@ -260,6 +278,9 @@ fn main() {
                 | "--dump-monitors"
                 | "--check-update"
                 | "--selftest"
+                | "--install"
+                | "--uninstall"
+                | "--silent"
         )
     });
     if is_cli {
@@ -321,6 +342,57 @@ fn main() {
     }
     if args.iter().any(|a| a == "--selftest") {
         std::process::exit(selftest::run());
+    }
+
+    // Installer / uninstaller modes (no single-instance guard: they may run
+    // while the app is running; the installer stops the installed copy).
+    let want_install = args.iter().any(|a| a == "--install") || is_setup_exe();
+    let want_uninstall = args.iter().any(|a| a == "--uninstall");
+    if want_install && !want_uninstall {
+        let silent = args.iter().any(|a| a == "--silent");
+        if silent {
+            let dir = args
+                .iter()
+                .position(|a| a == "--dir")
+                .and_then(|i| args.get(i + 1))
+                .map(std::path::PathBuf::from)
+                .unwrap_or_else(installer::default_install_dir);
+            let no_shortcuts = args.iter().any(|a| a == "--no-shortcuts");
+            let opts = installer::InstallOptions {
+                dir,
+                start_menu: !no_shortcuts,
+                desktop: !no_shortcuts,
+                run_after: args.iter().any(|a| a == "--run"),
+            };
+            match installer::install(&opts) {
+                Ok(exe) => println!("Installed: {}", exe.display()),
+                Err(e) => {
+                    eprintln!("Install failed: {e}");
+                    std::process::exit(1);
+                }
+            }
+        } else if let Err(e) = installer::run_installer_ui() {
+            eprintln!("Installer error: {e}");
+            std::process::exit(1);
+        }
+        return;
+    }
+    if want_uninstall {
+        let silent = args.iter().any(|a| a == "--silent");
+        let remove_config = args.iter().any(|a| a == "--remove-config");
+        if silent {
+            match installer::uninstall(remove_config) {
+                Ok(()) => println!("Uninstalled Mixer Application MIDI"),
+                Err(e) => {
+                    eprintln!("Uninstall failed: {e}");
+                    std::process::exit(1);
+                }
+            }
+        } else if let Err(e) = installer::run_uninstaller_ui() {
+            eprintln!("Uninstaller error: {e}");
+            std::process::exit(1);
+        }
+        return;
     }
 
     // Single instance guard.
@@ -405,7 +477,9 @@ fn main() {
         }
     }
 
-    let start_minimised = args.iter().any(|a| a == "--minimised") || store.user.settings.start_minimised;
+    let force_show = args.iter().any(|a| a == "--show");
+    let start_minimised =
+        !force_show && (args.iter().any(|a| a == "--minimised") || store.user.settings.start_minimised);
     logging::info(&format!("Start minimised: {start_minimised}"));
 
     let engine = engine::spawn_engine(store);
