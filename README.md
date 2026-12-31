@@ -35,15 +35,25 @@ thing as a single small native executable:
 
 ### Screenshots
 
-![Main window (dark theme)](docs/screenshots/main.png)
+![Profiles tab](docs/screenshots/main.png)
 
-The main window has five tabs: **Profiles**, **Control**, **Live**, **Settings**, **About**.
+**Profiles** – create/load profiles per MIDI controller, groups, assignments (application session, audio device, focus).
 
-- **Profiles** – create/load profiles per MIDI controller, groups, assignments (application session, audio device, focus).
-- **Control** – all controls of the active profile in one place: faders, buttons, indicators, MIDI learn, per-control CC/note/channel, last value, where it is used.
-- **Live** – live mixer meters, peak levels per group, quick volume/mute.
-- **Settings** – appearance (dark/light), language (English/Bahasa Indonesia), audio devices, OSD, auto-start, update status.
-- **About** – identity, credits, plus/minus vs. MIDI Mixer 2.7.3, data paths, diagnostics.
+![Control tab](docs/screenshots/control.png)
+
+**Control** – all controls of the active profile in one place: faders, buttons, indicators, MIDI learn, per-control CC/note/channel, last value, where it is used.
+
+![Live mixer tab](docs/screenshots/live.png)
+
+**Live** – live mixer meters, peak levels per group, quick volume/mute.
+
+![Settings tab](docs/screenshots/settings.png)
+
+**Settings** – appearance (dark/light), language (English/Bahasa Indonesia), audio devices, OSD, auto-start, update status.
+
+![About tab](docs/screenshots/about.png)
+
+**About** – identity, credits, plus/minus vs. MIDI Mixer 2.7.3, data paths, diagnostics.
 
 ![Installer window](docs/screenshots/installer.png)
 
