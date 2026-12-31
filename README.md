@@ -33,6 +33,26 @@ thing as a single small native executable:
 - **Unlimited mapping**: MIDI learn fills in CC / note / channel from your
   controller; you decide what each control does.
 
+### Screenshots
+
+![Main window (dark theme)](docs/screenshots/main.png)
+
+The main window has five tabs: **Profiles**, **Control**, **Live**, **Settings**, **About**.
+
+- **Profiles** – create/load profiles per MIDI controller, groups, assignments (application session, audio device, focus).
+- **Control** – all controls of the active profile in one place: faders, buttons, indicators, MIDI learn, per-control CC/note/channel, last value, where it is used.
+- **Live** – live mixer meters, peak levels per group, quick volume/mute.
+- **Settings** – appearance (dark/light), language (English/Bahasa Indonesia), audio devices, OSD, auto-start, update status.
+- **About** – identity, credits, plus/minus vs. MIDI Mixer 2.7.3, data paths, diagnostics.
+
+![Installer window](docs/screenshots/installer.png)
+
+The installer (opened by `MAM-Setup.exe` or `MAM.exe --install`): choose the install folder, toggle Start Menu / Desktop shortcuts and "run after installing", then *Install*.
+
+![On-screen display (OSD)](docs/screenshots/osd.png)
+
+The OSD appears on top of everything (even over fullscreen) when a mapped control moves; it shows the group name, volume and mute state, and fades out after ~1.9 s.
+
 ### Where it came from (reverse engineering)
 
 The original application (v2.7.3) was analysed as follows (full evidence in
