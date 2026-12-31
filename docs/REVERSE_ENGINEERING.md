@@ -962,3 +962,15 @@ region during the burst and 150 ms after it:
 - `cargo test`: 44 passed, 0 failed.
 - `mam.exe --selftest` (release): ALL PASS.
 - Release exe: 7,808,000 bytes (7.45 MB).
+
+### 11.5 Release
+
+- GitHub release **v1.3.2**:
+  https://github.com/justfarissss/mixer-application-midi/releases/tag/v1.3.2
+  – asset `mam.exe` (7,808,000 bytes,
+  `sha256:140ed4b55836bb2dc8368335b43d9936545bd62cdb1a08b78bc86bc7a501b6b2`).
+- Verified silent update **v1.3.1 → v1.3.2** with a v1.3.1 copy:
+  `Silent update: v1.3.1 -> v1.3.2` → `Update v1.3.2 downloaded` →
+  `Update installed, restarting` → `Started updated version` →
+  `Mixer Application MIDI (MAM) v1.3.2 starting` → `Already up to date (latest release v1.3.2)` →
+  `Start minimised: true`. The replaced file's SHA-256 equals the release asset digest above.
