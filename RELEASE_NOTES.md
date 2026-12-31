@@ -1,44 +1,36 @@
-# Mixer Application MIDI (MAM) v1.3.1
+# Mixer Application MIDI (MAM) v1.3.2
 
 **Created by F4R1S** (https://github.com/justfarissss) · **AI contribution: OpenCode (AI coding agent)**
 · MIT License · Reverse engineered and rebuilt from MIDI Mixer 2.7.3 by Jack Williams (https://www.midi-mixer.com)
-
-Mixer Application MIDI (MAM) is a lightweight, native Rust reimplementation of MIDI Mixer 2.7.3.
-It controls the volume and mute of Windows applications and audio devices with **any** MIDI controller.
 
 ## Download
 
 Download **`mam.exe`** below and run it. It is a single portable executable.
 
-- Reads your existing MIDI Mixer configuration from `%APPDATA%\midi-mixer-app`.
-- Registers itself for startup (`Mixer Application MIDI`, `--minimised`) and replaces old
-  `MIDI Mixer` / `MIDI Mixer RS` auto-start entries, so it is already running in the system tray
-  after a Windows boot.
-- **Auto-update from GitHub Releases is always on**: at startup a newer release is downloaded,
-  verified (SHA-256), installed and started silently; while running you get an
-  "Update now / Later" banner.
+## What's new in 1.3.2
 
-## What's new in 1.3.1
+### Fixed: the OSD blinked when triggered rapidly by a MIDI controller
 
-- **Fixed: OSD did not appear when the main window was minimized.**
-  The app now keeps rendering the OSD viewport while the main window is minimized to the taskbar
-  or hidden in the tray.
-- **Fixed: endless-encoder knobs made the volume jump up and down**
-  ("ngecil–gede") and the OSD bar blink:
-  - plain faders now auto-detect endless encoders: an absolute 0–127 endless encoder
-    (M-VAVE SMC-PAD knob factory default) switches to relative movement after two wrap-arounds,
-    and relative marker encoders (1/65 or 1/127 style) are detected from their repeated values;
-  - the *Infinite rotary* mode (`delta`) was fixed: `upDirection`/`downDirection` are read,
-    `steps` is now the total step count across the range (default 127), and both common relative
-    conventions (two's complement `1/127` and offset binary `1/65`) decode correctly;
-  - a new *Encoder* selector in Control → Fader options lets you choose *Relative* or
-    *Absolute endless (0–127)*;
-  - OSD bar smoothing no longer freezes while events arrive faster than the frame rate.
+**Cause:** the OSD stored one timestamp (`shown_at`) on every volume/mute event and used it
+for both the 100 ms fade-in and the 1.9 s fade-out countdown. Turning a knob sends MIDI
+messages faster than the fade-in, so every message restarted the fade-in from fully transparent
+— the OSD appeared to blink between transparent and opaque while the knob moved.
 
-All earlier features remain: light/dark theme, English/Bahasa Indonesia, per-controller presets
-with auto-load, extra MIDI inputs and multiple active profiles, Control page, collapsible
-assignments, 60 fps peak meters and OSD, real monitor names, path following, GitHub Releases
-auto-update, and compatibility with MIDI Mixer 2.7.3 configuration files.
+**Fix:** the OSD now tracks two timestamps:
+- `appeared_at` – start of the fade-in (kept while the OSD stays visible),
+- `last_event_at` – start of the fade-out countdown (updated on every event).
+
+Rapid events only extend the visible time; the fade-in runs once per OSD session.
+
+Verified by injecting CC 33 every 120 ms for 3.6 s: the OSD captured during the burst is fully
+opaque and identical to the OSD after the burst (previously it was dim/transparent or missing).
+
+### Also included (from 1.3.1)
+
+- OSD now also appears while the main window is minimized to the taskbar (not only when hidden in the tray).
+- Endless encoder / knob fix: auto-detection of absolute endless encoders (0–127 position) and
+  relative marker encoders, corrected *Infinite rotary* decoding, *Encoder: Relative / Absolute endless*
+  selector, `steps` = total steps (default 127), smoother OSD bar.
 
 ## Credits
 

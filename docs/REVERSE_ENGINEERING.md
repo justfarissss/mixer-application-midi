@@ -364,51 +364,52 @@ The Core log (`%APPDATA%\midi-mixer-app\logs\main.log`) was flooded with
 
 ```
 cargo test
-running 43 tests
+running 44 tests
 test autostart::tests::run_command_starts_minimised ... ok
 test config::tests::assignment_roundtrip ... ok
-test config::tests::extra_inputs_roundtrip ... ok
-test engine::tests::rebind_does_not_cross_discord_and_canary ... ok
 test config::tests::curve_defaults ... ok
+test config::tests::extra_inputs_roundtrip ... ok
+test config::tests::path_keys ... ok
 test config::tests::preserves_unknown_fields ... ok
-test config::tests::no_bundled_presets ... ok
 test engine::tests::auto_detects_absolute_endless_encoder ... ok
 test engine::tests::auto_detects_relative_encoder ... ok
+test config::tests::no_bundled_presets ... ok
 test engine::tests::control_matching ... ok
-test engine::tests::dedupe_merges_same_exe ... ok
 test engine::tests::delta_fraction_moves_smoothly ... ok
-test config::tests::path_keys ... ok
+test engine::tests::rebind_does_not_cross_discord_and_canary ... ok
+test engine::tests::rebind_matches_normalised_discord_path ... ok
 test engine::tests::rebind_skips_when_path_already_live ... ok
 test engine::tests::signed_diff_and_relative_clicks ... ok
 test engine::tests::volume_curve ... ok
+test engine::tests::dedupe_merges_same_exe ... ok
+test engine::tests::osd_fade_in_not_restarted_by_new_events ... ok
 test i18n::tests::english_is_default_and_identity ... ok
-test i18n::tests::format_placeholders ... ok
 test i18n::tests::indonesian_lookup ... ok
-test engine::tests::rebind_matches_normalised_discord_path ... ok
+test ui::profiles::tests::controller_name_from_port ... ok
 test i18n::tests::language_codes ... ok
 test midi_msg::tests::config_names_roundtrip ... ok
+test config::tests::custom_profile_roundtrip ... ok
+test i18n::tests::format_placeholders ... ok
 test midi_msg::tests::encode_cc ... ok
 test midi_msg::tests::parse_cc ... ok
-test midi_msg::tests::parse_note_on_off ... ok
 test midi_msg::tests::parse_pitch ... ok
-test midi_msg::tests::parse_program_and_aftertouch ... ok
 test midi_msg::tests::sysex_is_ignored ... ok
 test ui::control::tests::midi_summary_formats ... ok
 test ui::control::tests::usage_summary_merges_group_roles_and_action ... ok
 test ui::profiles::tests::assignment_rows_merge_devices_by_id ... ok
-test ui::profiles::tests::controller_name_from_port ... ok
+test ui::profiles::tests::assignment_rows_merge_duplicate_exe_paths ... ok
+test midi_msg::tests::parse_note_on_off ... ok
+test midi_msg::tests::parse_program_and_aftertouch ... ok
 test ulid::tests::encode_known_value ... ok
 test ulid::tests::ulid_format ... ok
-test ui::profiles::tests::assignment_rows_merge_duplicate_exe_paths ... ok
 test updater::tests::draft_and_prerelease_are_ignored ... ok
+test updater::tests::release_json_parsing ... ok
 test updater::tests::sha256_known_value ... ok
+test updater::tests::tag_parsing ... ok
 test updater::tests::url_splitting ... ok
 test updater::tests::version_comparison ... ok
-test updater::tests::release_json_parsing ... ok
-test updater::tests::tag_parsing ... ok
-test config::tests::custom_profile_roundtrip ... ok
 test audio::tests::can_enumerate_audio ... ok
-test result: ok. 43 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+test result: ok. 44 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
 ```
 
 ### 6.2 Live WASAPI self-test (`midi-mixer-rs.exe --selftest`, release build)
@@ -416,8 +417,8 @@ test result: ok. 43 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 ```
 [PASS] Found 16 audio endpoints
 [PASS] Default output device: Some("{0.0.0.00000000}.{19e8e38e-c409-4668-9862-89e6aa5c566a}")
-Found 20 audio sessions
-Using session: LEDKeeper2 (C:\Program Files (x86)\MSI\MSI Center\Mystic Light\LEDKeeper2.exe) vol=1.0000 mute=false
+Found 19 audio sessions
+Using session: opencode-desktop (C:\Users\JustF4R1S\AppData\Local\Programs\ai.opencode.desktop\opencode-desktop.exe) vol=1.0000 mute=false
 [PASS] Fader CC32=110 -> volume 0.64978 (expected 0.64978)
 [PASS] Mute button toggled mute Some(false) -> Some(true)
 [PASS] Button release does not change mute
@@ -454,15 +455,15 @@ Other window-behaviour checks (with `user32` enumeration):
 ### 6.4 Performance measurements (release build)
 
 ```
-release exe: 7,807,488 bytes (7.45 MB)
-hidden (--minimised), no MIDI input: working_set=78.6MB private=74.2MB cpu_avg=2.81%
-hidden (--minimised), active profile: working_set=79MB private=75.4MB cpu_avg=4.06%
-UI visible, Profiles page (30 fps):   working_set=90.1MB private=87.8MB cpu_avg=14.69%
-UI visible, Control page (30 fps):    working_set=88.8MB private=86.5MB cpu_avg=6.25%
-UI visible, Live mixer (60 fps):      working_set=85.4MB private=82.4MB cpu_avg=18.28%
+release exe: 7,808,000 bytes (7.45 MB)
+hidden (--minimised), no MIDI input: working_set=78.7MB private=75.9MB cpu_avg=1.88%
+hidden (--minimised), active profile: working_set=78.9MB private=75.8MB cpu_avg=2.97%
+UI visible, Profiles page (30 fps):   working_set=90.3MB private=89.4MB cpu_avg=16.41%
+UI visible, Control page (30 fps):    working_set=89MB private=87.1MB cpu_avg=9.06%
+UI visible, Live mixer (60 fps):      working_set=89.7MB private=86.2MB cpu_avg=20%
 ```
 
-Measured on v1.3.1 (Mixer Application MIDI) while the original Electron app was still running in the
+Measured on v1.3.2 (Mixer Application MIDI) while the original Electron app was still running in the
 background. Peak meters and the OSD run at 60 fps while visible (the user asked for smoother
 visuals even at the cost of some GPU/CPU); Profiles and Control run at 30 fps, Settings and About
 at 10 fps.
@@ -905,3 +906,59 @@ update available: false
 - Verified: a v1.3.0 test copy started, recognised v1.3.1, downloaded it, verified the hash,
   replaced itself and restarted as `Mixer Application MIDI (MAM) v1.3.1`, then logged
   `Already up to date (latest release v1.3.1)` and `Start minimised: true`.
+
+## 11. Fifth round (v1.3.2): OSD blinking when triggered rapidly by the MIDI controller
+
+### 11.1 Troubleshooting the screen recording
+
+The video `bandicam 2026-12-31 10-38-33-950.mp4` (1920×1080, 30 fps, 238 frames, 7.96 s) was
+analyzed frame by frame (ffmpeg crop of the OSD region `340×84+24+24` → raw RGB → per-frame
+yellow/brightness counters):
+
+- The OSD appeared only for 2–4 frames at a time and vanished again while the knob was moving:
+  e.g. frame 84–87 shows `MUSIC 25%`, frames 88–119 show no OSD at all, frames 120–123 show
+  `MUSIC 25%` again, frame 164 shows `MUSIC 27%`, frame 206 shows `MUSIC 8%`.
+- The appearing frames were semi-transparent (desktop icons visible through the OSD card), while
+  the final, stable OSD (frames 206–237, after the knob stopped) was fully opaque.
+
+### 11.2 Root cause
+
+`Engine::show_osd()` stored a single timestamp (`shown_at = Instant::now()`) on **every**
+volume/mute event, and `ui/osd.rs` derived **both** the fade-in and the fade-out from it:
+
+```rust
+let elapsed = osd.shown_at.elapsed().as_secs_f32();
+let fade_in = (elapsed / 0.10).clamp(0.0, 1.0);
+let fade_out = ((OSD_DURATION_SECS - elapsed) / 0.35).clamp(0.0, 1.0);
+let alpha = fade_in.min(fade_out);
+```
+
+Turning a controller knob produces a stream of MIDI messages faster than the 100 ms fade-in.
+Every message reset `shown_at`, so `elapsed` restarted at 0 and the OSD's opacity was reset
+to 0 (fully transparent) followed by a 100 ms fade-in – i.e. a sawtooth alpha = the observed
+blinking. The fade-in itself was only introduced in the v1.2 UI redesign, so this bug did not exist
+in v1.0/v1.1.
+
+### 11.3 Fix
+
+- `OsdMessage` now has two timestamps:
+  - `appeared_at` – when the OSD session first became visible (start of the fade-in),
+  - `last_event_at` – when the last volume/mute change happened (start of the fade-out countdown,
+    used by `is_active()`).
+- `next_osd_timing(prev, now)` keeps `appeared_at` while the previous OSD is still active
+  (`now - last_event_at < 1.9 s`); otherwise a new OSD session starts.
+- `ui/osd.rs` computes `fade_in` from `appeared_at` and `fade_out` from `last_event_at`.
+  Rapid MIDI events now only extend the visible time; the fade-in runs once per OSD session.
+- Unit test: `engine::tests::osd_fade_in_not_restarted_by_new_events` (rapid events keep
+  `appeared_at`, restart the countdown; events after expiry start a fresh fade-in).
+
+### 11.4 Verification
+
+Injected CC 33 (CH 2 → MUSIC) every 120 ms for 3.6 s into a test profile and captured the OSD
+region during the burst and 150 ms after it:
+
+- `osd_during.png` and `osd_after.png` are both fully opaque `MUSIC 13%` with the same bar
+  (previously the during-burst capture was dim/transparent or missing).
+- `cargo test`: 44 passed, 0 failed.
+- `mam.exe --selftest` (release): ALL PASS.
+- Release exe: 7,808,000 bytes (7.45 MB).

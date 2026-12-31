@@ -72,9 +72,12 @@ fn with_alpha(c: Color32, alpha: f32) -> Color32 {
 }
 
 fn draw(ui: &mut egui::Ui, osd: &OsdMessage) {
-    let elapsed = osd.shown_at.elapsed().as_secs_f32();
-    let fade_in = (elapsed / 0.10).clamp(0.0, 1.0);
-    let fade_out = ((OSD_DURATION_SECS - elapsed) / 0.35).clamp(0.0, 1.0);
+    // Fade-in runs once per OSD session (since it first appeared); the fade-out
+    // countdown starts when the last volume/mute change happened.
+    let since_appear = osd.appeared_at.elapsed().as_secs_f32();
+    let since_last_event = osd.last_event_at.elapsed().as_secs_f32();
+    let fade_in = (since_appear / 0.10).clamp(0.0, 1.0);
+    let fade_out = ((OSD_DURATION_SECS - since_last_event) / 0.35).clamp(0.0, 1.0);
     let alpha = fade_in.min(fade_out);
     // Smooth ease-out for the slide-in.
     let eased = 1.0 - (1.0 - fade_in) * (1.0 - fade_in);

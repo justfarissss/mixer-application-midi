@@ -99,13 +99,32 @@ pub struct OsdMessage {
     pub volume: f32,
     pub curve: f32,
     pub mute: bool,
-    pub shown_at: Instant,
+    /// When this OSD session first became visible (start of the fade-in).
+    /// Kept across volume changes while the OSD stays visible.
+    pub appeared_at: Instant,
+    /// When the last volume / mute change happened (start of the fade-out
+    /// countdown). Updated on every event.
+    pub last_event_at: Instant,
 }
 
 impl OsdMessage {
     pub fn is_active(&self) -> bool {
-        self.shown_at.elapsed().as_secs_f32() < OSD_DURATION_SECS
+        self.last_event_at.elapsed().as_secs_f32() < OSD_DURATION_SECS
     }
+}
+
+/// Timing for the next OSD update: the fade-in start (`appeared_at`) is kept
+/// while the OSD is still visible, the fade-out countdown (`last_event_at`)
+/// restarts on every event. This prevents the OSD from restarting its fade-in
+/// (and blinking) when MIDI events arrive faster than the fade-in duration.
+pub fn next_osd_timing(prev: Option<&OsdMessage>, now: Instant) -> (Instant, Instant) {
+    let appeared = match prev {
+        Some(p) if now.saturating_duration_since(p.last_event_at).as_secs_f32() < OSD_DURATION_SECS => {
+            p.appeared_at
+        }
+        _ => now,
+    };
+    (appeared, now)
 }
 
 #[derive(Clone)]
@@ -761,6 +780,8 @@ impl Engine {
             .and_then(|d| d.profile.groups.get(group_id))
             .map(|g| g.name.clone())
             .unwrap_or_else(|| group_id.to_string());
+        let now = Instant::now();
+        let (appeared_at, last_event_at) = next_osd_timing(self.osd.as_ref(), now);
         self.osd_seq += 1;
         self.osd = Some(OsdMessage {
             seq: self.osd_seq,
@@ -768,7 +789,8 @@ impl Engine {
             volume: volume.clamp(0.0, 1.0),
             curve: curve as f32,
             mute,
-            shown_at: Instant::now(),
+            appeared_at,
+            last_event_at,
         });
         self.snapshot_dirty = true;
     }
@@ -2302,5 +2324,31 @@ mod tests {
         assert_eq!(st.mode, AutoFaderMode::Relative);
         assert_eq!(st.up, 1);
         assert_eq!(st.down, 65);
+    }
+
+    #[test]
+    fn osd_fade_in_not_restarted_by_new_events() {
+        let t0 = Instant::now();
+        let first = OsdMessage {
+            seq: 1,
+            title: "MUSIC".into(),
+            volume: 0.25,
+            curve: 2.0,
+            mute: false,
+            appeared_at: t0,
+            last_event_at: t0,
+        };
+        // Rapid events while the OSD is visible: fade-in start is kept, countdown restarts.
+        let (appeared, last) = next_osd_timing(Some(&first), t0 + std::time::Duration::from_millis(100));
+        assert_eq!(appeared, t0);
+        assert_eq!(last, t0 + std::time::Duration::from_millis(100));
+        let (appeared2, last2) = next_osd_timing(Some(&first), t0 + std::time::Duration::from_millis(180));
+        assert_eq!(appeared2, t0);
+        assert_eq!(last2, t0 + std::time::Duration::from_millis(180));
+        // After the OSD expired, a new event starts a fresh fade-in.
+        let expired = t0 + std::time::Duration::from_millis((OSD_DURATION_SECS * 1000.0) as u64 + 50);
+        let (appeared3, last3) = next_osd_timing(Some(&first), expired);
+        assert_eq!(appeared3, expired);
+        assert_eq!(last3, expired);
     }
 }
