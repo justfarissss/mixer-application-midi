@@ -1,7 +1,6 @@
 # Mixer Application MIDI (MAM) v1.3.2
 
-**Created by F4R1S** (https://github.com/justfarissss) · **AI contribution: OpenCode (AI coding agent)**
-· MIT License · Reverse engineered and rebuilt from MIDI Mixer 2.7.3 by Jack Williams (https://www.midi-mixer.com)
+**Created by F4R1S** (https://github.com/justfarissss) · MIT License · Reverse engineered and rebuilt from MIDI Mixer 2.7.3 by Jack Williams (https://www.midi-mixer.com)
 
 ## Download
 
@@ -35,7 +34,6 @@ opaque and identical to the OSD after the burst (previously it was dim/transpare
 ## Credits
 
 - Creator / author: **F4R1S** – https://github.com/justfarissss
-- AI contribution: **OpenCode** (AI coding agent)
 - Original software reverse engineered: **MIDI Mixer 2.7.3** by Jack Williams –
   https://www.midi-mixer.com · https://github.com/midi-mixer
 - License: MIT (see `LICENSE`)

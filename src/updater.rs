@@ -480,10 +480,25 @@ pub fn apply_update_with(current: &Path, new_exe: &Path, args: &[String]) -> Res
         current.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "mam.exe".into())
     ));
     let _ = std::fs::remove_file(&old);
-    std::fs::rename(current, &old).map_err(|e| format!("Cannot replace running executable: {e}"))?;
+    match std::fs::rename(current, &old) {
+        Ok(()) => {}
+        Err(e) => {
+            // No write permission (e.g. installed under Program Files): fall back
+            // to an elevated helper that performs the swap + restart.
+            if is_permission_error(&e) {
+                return apply_update_elevated(current, new_exe, &old, args);
+            }
+            return Err(format!("Cannot replace running executable: {e}"));
+        }
+    }
     if let Err(e) = std::fs::copy(new_exe, current) {
         // Roll back
         let _ = std::fs::rename(&old, current);
+        if is_permission_error(&e) {
+            // Undo the rename we already did, then use the elevated path.
+            let _ = std::fs::rename(&old, current);
+            return apply_update_elevated(current, new_exe, &old, args);
+        }
         return Err(format!("Cannot write new executable: {e}"));
     }
     logging::info(&format!("Update installed, restarting {}", current.display()));
@@ -493,6 +508,77 @@ pub fn apply_update_with(current: &Path, new_exe: &Path, args: &[String]) -> Res
         Ok(child) => Ok(child.id()),
         Err(e) => Err(format!("Update installed but restart failed: {e}")),
     }
+}
+
+fn is_permission_error(e: &std::io::Error) -> bool {
+    matches!(
+        e.kind(),
+        std::io::ErrorKind::PermissionDenied | std::io::ErrorKind::ReadOnlyFilesystem
+    )
+}
+
+/// Perform the executable swap using an elevated PowerShell process. Used when
+/// the installation directory is not writable by the current (non-elevated)
+/// user (e.g. Program Files). Triggers a single UAC prompt.
+fn apply_update_elevated(current: &Path, new_exe: &Path, old: &Path, args: &[String]) -> Result<u32, String> {
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
+    use windows::core::PCWSTR;
+
+    // Write the swap script to a temp file so we don't have to fight quoting.
+    let script_path = std::env::temp_dir().join("mam-update.ps1");
+    let arg_list = args
+        .iter()
+        .map(|a| format!("'{}'", a.replace('\'', "''")))
+        .collect::<Vec<_>>()
+        .join(",");
+    let script = format!(
+        "$ErrorActionPreference = 'Stop'\n\
+         $c = '{c}'\n\
+         $n = '{n}'\n\
+         $o = '{o}'\n\
+         if (Test-Path -LiteralPath $o) {{ Remove-Item -LiteralPath $o -Force }}\n\
+         Rename-Item -LiteralPath $c -NewName (Split-Path -Leaf $o)\n\
+         Copy-Item -LiteralPath $n -Destination $c -Force\n\
+         $args = @({args})\n\
+         Start-Process -FilePath $c -ArgumentList $args\n\
+         Start-Sleep -Seconds 2\n\
+         Remove-Item -LiteralPath $o -Force -ErrorAction SilentlyContinue\n",
+        c = current.display().to_string().replace('\'', "''"),
+        n = new_exe.display().to_string().replace('\'', "''"),
+        o = old.display().to_string().replace('\'', "''"),
+        args = arg_list,
+    );
+    std::fs::write(&script_path, &script)
+        .map_err(|e| format!("Cannot write update helper script: {e}"))?;
+
+    let params = format!(
+        "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{}\"",
+        script_path.display()
+    );
+    let verb: Vec<u16> = "runas\0".encode_utf16().collect();
+    let file: Vec<u16> = "powershell.exe\0".encode_utf16().collect();
+    let params_w: Vec<u16> = params.encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe {
+        let r = ShellExecuteW(
+            None,
+            PCWSTR(verb.as_ptr()),
+            PCWSTR(file.as_ptr()),
+            PCWSTR(params_w.as_ptr()),
+            None,
+            SW_HIDE,
+        );
+        // ShellExecuteW returns HINSTANCE; values <= 32 indicate failure.
+        if r.0 as usize <= 32 {
+            return Err(format!("Elevated update helper failed to start (code {})", r.0 as usize));
+        }
+    }
+    logging::info(&format!(
+        "Elevated update helper started; swapping {} -> {}",
+        current.display(),
+        new_exe.display()
+    ));
+    Ok(0)
 }
 
 static SILENT_CHECK_DONE: AtomicBool = AtomicBool::new(false);
